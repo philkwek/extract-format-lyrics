@@ -73,6 +73,13 @@ export function StepVideo({ base, label, className }: StepVideoProps) {
   }, [reduceMotion])
 
   useEffect(() => {
+    if (!near || reduceMotion) return
+    const video = videoRef.current
+    if (!video) return
+    if (visibleRef.current && !document.hidden) startPlayback(video)
+  }, [near, reduceMotion])
+
+  useEffect(() => {
     if (previousThemeRef.current === theme) return
     previousThemeRef.current = theme
     if (reduceMotion) return

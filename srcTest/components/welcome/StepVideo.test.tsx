@@ -165,6 +165,19 @@ describe('StepVideo', () => {
     expect(media.play).toHaveBeenCalledTimes(2)
   })
 
+  it('starts playing once sources mount when the video was already visible', () => {
+    const { container } = renderVideo()
+
+    act(() => trigger(visibilityObserver(), true, 0.5))
+    expect(container.querySelectorAll('source')).toHaveLength(0)
+
+    media.play.mockClear()
+    act(() => trigger(nearObserver(), true, 0))
+
+    expect(container.querySelectorAll('source')).toHaveLength(2)
+    expect(media.play).toHaveBeenCalledTimes(1)
+  })
+
   it('swallows a rejected play()', async () => {
     const caught = vi.fn()
     renderVideo()
