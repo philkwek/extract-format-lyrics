@@ -1,0 +1,252 @@
+/* Landing page tokens. The .dark class on <html> switches them, like the rest of the app. */
+.welcome {
+  --welcome-tint: #eef4f8;
+
+  --welcome-ch1-bg: #3368a0;
+  --welcome-ch1-ink: #ffffff;
+  --welcome-ch1-sub: rgba(255, 255, 255, 0.88);
+  --welcome-ch1-num: rgba(255, 255, 255, 0.6);
+  --welcome-ch1-line: transparent;
+  --welcome-ch1-dot: #3368a0;
+
+  --welcome-ch2-bg: #66a3bf;
+  --welcome-ch2-ink: #0e2233;
+  --welcome-ch2-sub: rgba(14, 34, 51, 0.86);
+  --welcome-ch2-num: rgba(14, 34, 51, 0.45);
+  --welcome-ch2-line: transparent;
+  --welcome-ch2-dot: #66a3bf;
+
+  --welcome-ch3-bg: #c8dfdb;
+  --welcome-ch3-ink: #132b2a;
+  --welcome-ch3-sub: rgba(19, 43, 42, 0.86);
+  --welcome-ch3-num: rgba(19, 43, 42, 0.4);
+  --welcome-ch3-line: transparent;
+  --welcome-ch3-dot: #c8dfdb;
+  --welcome-ch3-dot-ring: rgba(19, 43, 42, 0.3);
+}
+
+:where(.dark) .welcome {
+  --welcome-tint: #202020;
+
+  --welcome-ch1-bg: #1e1e1e;
+  --welcome-ch1-ink: #ededeb;
+  --welcome-ch1-sub: #b4b4af;
+  --welcome-ch1-num: #f59e0b;
+  --welcome-ch1-line: rgba(245, 158, 11, 0.45);
+  --welcome-ch1-dot: #f59e0b;
+
+  --welcome-ch2-bg: #1e1e1e;
+  --welcome-ch2-ink: #ededeb;
+  --welcome-ch2-sub: #b4b4af;
+  --welcome-ch2-num: #66a3bf;
+  --welcome-ch2-line: rgba(102, 163, 191, 0.5);
+  --welcome-ch2-dot: #66a3bf;
+
+  --welcome-ch3-bg: #1e1e1e;
+  --welcome-ch3-ink: #ededeb;
+  --welcome-ch3-sub: #b4b4af;
+  --welcome-ch3-num: #c8dfdb;
+  --welcome-ch3-line: rgba(200, 223, 219, 0.4);
+  --welcome-ch3-dot: #c8dfdb;
+  --welcome-ch3-dot-ring: transparent;
+}
+
+/* The sticky 60px header would otherwise cover an anchor's heading. */
+.welcome section[id],
+.welcome article[id] {
+  scroll-margin-top: 76px;
+}
+
+/* Page heading scale from the design: hero, section, chapter. */
+.welcome-h1,
+.welcome-h2,
+.welcome-h3 {
+  font-family: var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.welcome-h1 {
+  font-size: 38px;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+.welcome-h2 {
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.welcome-h3 {
+  font-size: 26px;
+  line-height: 1;
+}
+
+@media (min-width: 768px) {
+  .welcome-h1 {
+    font-size: 54px;
+    line-height: 1.02;
+  }
+
+  .welcome-h2 {
+    font-size: 40px;
+    line-height: 1.08;
+  }
+
+  .welcome-h3 {
+    font-size: 32px;
+  }
+}
+
+.welcome-chapter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 20px;
+  align-items: end;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  padding: 16px;
+}
+
+@media (min-width: 768px) {
+  .welcome-chapter {
+    column-gap: 24px;
+    row-gap: 28px;
+    border-radius: 24px;
+    padding: 32px;
+  }
+}
+
+.welcome-chapter--1 {
+  --welcome-chapter-num: var(--welcome-ch1-num);
+  --welcome-chapter-sub: var(--welcome-ch1-sub);
+  background: var(--welcome-ch1-bg);
+  color: var(--welcome-ch1-ink);
+  border-color: var(--welcome-ch1-line);
+}
+
+.welcome-chapter--2 {
+  --welcome-chapter-num: var(--welcome-ch2-num);
+  --welcome-chapter-sub: var(--welcome-ch2-sub);
+  background: var(--welcome-ch2-bg);
+  color: var(--welcome-ch2-ink);
+  border-color: var(--welcome-ch2-line);
+}
+
+.welcome-chapter--3 {
+  --welcome-chapter-num: var(--welcome-ch3-num);
+  --welcome-chapter-sub: var(--welcome-ch3-sub);
+  background: var(--welcome-ch3-bg);
+  color: var(--welcome-ch3-ink);
+  border-color: var(--welcome-ch3-line);
+}
+
+.welcome-chapter-eyebrow {
+  color: var(--welcome-chapter-sub, currentColor);
+}
+
+.welcome-chapter-number {
+  font-family: var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif);
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 0.78;
+  letter-spacing: -0.04em;
+  color: transparent;
+  -webkit-text-stroke: 2px var(--welcome-chapter-num, transparent);
+}
+
+@media (min-width: 768px) {
+  .welcome-chapter-number {
+    font-size: 92px;
+  }
+}
+
+/* Rail dots use the chapter card colours: the panel fill in light, the highlight in dark. */
+.welcome-rail-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 999px;
+}
+
+.welcome-rail-dot--1 {
+  background: var(--welcome-ch1-dot);
+}
+
+.welcome-rail-dot--2 {
+  background: var(--welcome-ch2-dot);
+}
+
+.welcome-rail-dot--3 {
+  background: var(--welcome-ch3-dot);
+  outline: 1px solid var(--welcome-ch3-dot-ring);
+}
+
+/* The curved arrow that links one chapter panel to the next. One radius drives both bends and
+   the point where the straight line stops, so the line can never run past the curve. */
+.welcome-connector {
+  --welcome-connector-radius: 24px;
+  position: relative;
+  display: none;
+  height: 96px;
+  color: var(--ui-text-muted);
+}
+
+.welcome-connector__arc {
+  position: absolute;
+  left: calc(12% + var(--welcome-connector-radius));
+  right: 10%;
+  top: 0;
+  height: 48px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  border-bottom-right-radius: var(--welcome-connector-radius);
+}
+
+.welcome-connector__turn {
+  position: absolute;
+  left: 12%;
+  top: 46px;
+  width: var(--welcome-connector-radius);
+  height: 46px;
+  border-left: 2px solid currentColor;
+  border-top: 2px solid currentColor;
+  border-top-left-radius: var(--welcome-connector-radius);
+}
+
+.welcome-connector__arrow {
+  position: absolute;
+  bottom: 0;
+  left: calc(12% - 7px);
+}
+
+@media (min-width: 1024px) {
+  .welcome-connector {
+    display: block;
+  }
+}
+
+/* Native disclosure rows: no marker, a plus that turns into a close. */
+.welcome .welcome-faq summary {
+  list-style: none;
+}
+
+.welcome .welcome-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.welcome .welcome-faq__plus {
+  transition: transform 160ms ease;
+}
+
+.welcome .welcome-faq[open] .welcome-faq__plus {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome .welcome-faq__plus {
+    transition: none;
+  }
+}

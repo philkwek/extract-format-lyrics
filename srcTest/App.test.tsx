@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { AppShell } from '../src/App'
@@ -12,7 +12,10 @@ const syncStateMock = vi.hoisted(() => ({
     unlinkedSets: [] as Array<{ id: string; name: string }>,
     pendingRemote: new Set<string>(),
     deletedElsewhere: new Set<string>(),
-    conflicts: new Map<string, { diffs: Array<{ label: string; local: string; remote: string }> }>(),
+    conflicts: new Map<
+      string,
+      { diffs: Array<{ label: string; local: string; remote: string }> }
+    >(),
   },
 }))
 
@@ -108,6 +111,9 @@ vi.mock('../src/pages/LyricsViewerPage', () => ({
 vi.mock('../src/pages/SignInPage', () => ({
   default: () => <div>Sign In Page Content</div>,
 }))
+vi.mock('../src/pages/WelcomePage', () => ({
+  default: () => <div>Welcome Page Content</div>,
+}))
 
 describe('App navigation visibility', () => {
   it('renders navbar on home and search routes', () => {
@@ -128,6 +134,79 @@ describe('App navigation visibility', () => {
     )
 
     expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeTruthy()
+  })
+
+  it('hides the site name on phones but keeps the logo link named', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+
+    const link = screen.getByRole('link', { name: 'Sets & Sheets' })
+    expect(link.getAttribute('href')).toBe('/')
+    const wordmark = screen.getByText('Sets & Sheets').parentElement as HTMLElement
+    expect(wordmark.className).toContain('hidden')
+    expect(wordmark.className).toContain('sm:block')
+  })
+
+  it('links the navbar to the welcome page', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    const link = within(nav).getByRole('link', { name: 'How it works' })
+    expect(link.getAttribute('href')).toBe('/welcome')
+  })
+
+  it('shows only the design navbar items on the welcome page', async () => {
+    render(
+      <MemoryRouter initialEntries={['/welcome']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Welcome Page Content')).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    expect(within(nav).getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe(
+      '#journey',
+    )
+    expect(within(nav).getByRole('link', { name: 'Questions' }).getAttribute('href')).toBe(
+      '#questions',
+    )
+    expect(within(nav).getByRole('link', { name: 'Open the site' }).getAttribute('href')).toBe('/')
+    expect(within(nav).queryByRole('link', { name: 'Find a song' })).toBeNull()
+    expect(within(nav).queryByRole('button', { name: /Sign in|Account/ })).toBeNull()
+    expect(screen.queryByText('Privacy and usage tracking')).toBeNull()
+  })
+
+  it('uses the welcome chrome when /welcome has a trailing slash', async () => {
+    render(
+      <MemoryRouter initialEntries={['/welcome/']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Welcome Page Content')).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    expect(within(nav).getByRole('link', { name: 'Open the site' })).toBeTruthy()
+    expect(screen.queryByText('Privacy and usage tracking')).toBeNull()
+  })
+
+  it('leaves the welcome-only links out of the navbar on other pages', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    expect(within(nav).getByRole('link', { name: 'Find a song' })).toBeTruthy()
+    expect(within(nav).queryByRole('link', { name: 'Questions' })).toBeNull()
+    expect(within(nav).queryByRole('link', { name: 'Open the site' })).toBeNull()
   })
 
   it('hides navbar on /lyrics/:shortId route', () => {

@@ -430,8 +430,7 @@ describe('followLiveSet', () => {
     f.emit(await f.manifestAt(5, 'c'))
     f.emit(await f.manifestAt(6, 'c'))
     release()
-    await settle()
-    expect(f.updates).toEqual([4, 6])
+    await vi.waitFor(() => expect(f.updates).toEqual([4, 6]))
     f.controller.stop()
   })
 

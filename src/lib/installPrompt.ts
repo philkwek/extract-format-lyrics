@@ -29,6 +29,8 @@ type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 export interface InstallSnapshot {
   /** The notice card should be on screen. */
   visible: boolean
+  /** The app is already running as an installed app. */
+  installed: boolean
   /** A Chromium install prompt is captured, so one tap can install. */
   canPrompt: boolean
   platform: InstallPlatform
@@ -78,6 +80,7 @@ export function createInstallPromptStore(deps: {
     const canPrompt = deferred !== null
     return {
       canPrompt,
+      installed,
       platform,
       // A captured prompt is the only honest way to offer one tap. iOS always gets the steps.
       visible: !installed && !dismissed && (canPrompt || platform === 'ios'),

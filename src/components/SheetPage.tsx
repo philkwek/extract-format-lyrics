@@ -1,7 +1,8 @@
-import { memo, useCallback, useLayoutEffect, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import type { Section } from '../types/song'
 import type { SheetColumns } from '../lib/songLayout'
 import { useFitToScreen, type FitLayout } from '../lib/useFitToScreen'
+import { useFontsReady } from '../lib/useFontsReady'
 import SongSheet from './SongSheet'
 
 interface SelectedChord {
@@ -78,12 +79,14 @@ function SheetPage({
   onMergeLineWithPrevious,
   onLyricOverflowChange,
 }: SheetPageProps) {
+  const fontsReady = useFontsReady()
+  const fitRevision = useMemo(() => [revision, fontsReady], [revision, fontsReady])
   const { viewportRef, layout } = useFitToScreen({
     enabled: fitToScreen,
     sections,
     preferredColumns: columns,
     preferredFontSizePx: fontSizePx,
-    revision,
+    revision: fitRevision,
     wrapLines,
     leadingBlock: Boolean(titleBlock),
   })

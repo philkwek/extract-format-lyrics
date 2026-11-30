@@ -99,7 +99,7 @@ behaviour as part of other work. This covers:
 
 - `src/components/SongSheet.tsx`, `src/lib/songLayout.ts`, `src/lib/lineSplit.ts`,
   `src/lib/useFitToScreen.ts`
-- `.font-sheet`, the column CSS, section blocks, chord positioning, split/merge controls
+- The sheet's `font-mono` text, the column CSS, section blocks, chord positioning, split/merge controls
 
 A change there is its own task, with a before/after comparison at the same viewport.
 

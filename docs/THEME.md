@@ -9,7 +9,7 @@ This document outlines the design system, color palettes, typography, and compon
 - **Performance-Oriented:** Optimized for musicians and worship leaders performing on tablets or laptops in both bright daylight rehearsals and dimly lit stages.
 - **Anti-Glare Dark Mode:** Uses low-contrast matte dark tones (`#1a1a1a`, `#1e1e1e`, soft text `#ededeb`) paired with a warm amber accent (`amber-400` / `amber-500`) to avoid screen glare and eye fatigue.
 - **White Light Mode:** Uses a clean white primary canvas and main surfaces (`#FFFFFF`) paired with a deep sea blue accent (`#3368A0` / `#255283`) and soft sage borders (`#C8DFDB`). Only muted supporting panels retain a subtle neutral off-white to preserve hierarchy.
-- **Monospace Alignment:** Chords sit on their own line with character-exact spacing directly above lyrics, demanding strict monospace formatting (`font-sheet`).
+- **Monospace Alignment:** Chords sit on their own line with character-exact spacing directly above lyrics, demanding strict monospace formatting (`font-mono`).
 
 ### Application chrome
 
@@ -31,7 +31,7 @@ The protected implementation boundary includes:
 - `src/lib/songLayout.ts`
 - `src/lib/lineSplit.ts`
 - `src/lib/useFitToScreen.ts`
-- `.font-sheet`, adaptive column CSS, section blocks, chord positioning, and split/merge controls
+- The sheet's `font-mono` text, adaptive column CSS, section blocks, chord positioning, and split/merge controls
 
 Session-page work should remain in surrounding title, action, tab, status, and overlay chrome. Any future song-canvas change requires its own musician-readability review and identical-viewport before/after comparison.
 
@@ -89,12 +89,18 @@ small controls to a 44px touch target on touch screens.
 
 ## 3. Typography Guidelines
 
-- **UI & Controls Font:** `'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`
+All fonts are self-hosted variable fonts from `@fontsource-variable/*`, imported once in
+`src/main.tsx` and exposed as Tailwind theme tokens in `src/index.css`. The site loads no fonts
+from Google.
+
+- **UI & Body Font (`font-sans`, `'Instrument Sans Variable'`):** every control and all body
+  copy, including lyrics outside the song sheet.
   - Body copy: `text-sm text-ui-text`
   - Section headers: `text-lg font-bold text-ui-text`
   - Field labels / Metadata: `text-[11px] font-semibold uppercase tracking-wider text-ui-text-muted`
-- **Sheet & Musical Notation Font (`.font-sheet`):**
-  - Definition: `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
+- **Display Font (`font-display`, `'Bricolage Grotesque Variable'`):** page and dialog titles, song and set titles. Titles only; not small labels, buttons or the presenter console.
+- **Monospace Font (`font-mono`, `'JetBrains Mono Variable'`):** chord sheets, key chips, the chord keyboard and code-like labels. Ligatures are off (`font-variant-ligatures: none`, `'calt' 0`) so `--`, `||` and `->` keep their separate characters.
+- **Sheet & Musical Notation Font (`font-mono`, `'JetBrains Mono Variable'`):**
   - Purpose: Guarantees character-grid alignment so chords sit exactly above their target lyric syllable.
   - Sizing: Dynamically computed down to `11px` via `useFitToScreen.ts` to fit screens without vertical scrolling.
 

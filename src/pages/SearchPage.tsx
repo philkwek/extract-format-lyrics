@@ -248,7 +248,7 @@ export default function SearchPage() {
                 <p className="text-ui-accent-strong text-[11px] font-bold tracking-[0.15em] uppercase">
                   Song library
                 </p>
-                <h1 className="mt-1 text-2xl font-bold tracking-[-0.03em] text-[var(--ui-text)]">
+                <h1 className="font-display mt-1 text-2xl font-bold tracking-[-0.03em] text-[var(--ui-text)]">
                   Find and add to a new set
                 </h1>
                 <p className="mt-1 text-sm text-[var(--ui-text-muted)]">

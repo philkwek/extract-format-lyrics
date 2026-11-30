@@ -77,7 +77,7 @@ export default function OverlayDialog({
             </div>
             <header className="ui-dialog__header touch-none" onPointerDown={onPointerDown}>
               <div className="min-w-0">
-                <h2 id={titleId} className="ui-dialog__title">
+                <h2 id={titleId} className="ui-dialog__title font-display">
                   {title}
                 </h2>
                 {description && (

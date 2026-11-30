@@ -8,7 +8,7 @@ import {
   precacheAndRoute,
 } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
-import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies'
+import { CacheFirst, NetworkOnly } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 import { RangeRequestsPlugin } from 'workbox-range-requests'
 import { PAD_CACHE_NAME, PAD_URLS } from './lib/padKeys'
@@ -19,6 +19,10 @@ declare const self: Window & {
 }
 
 type MessageEventWithWait = MessageEvent<{ type?: unknown; urls?: unknown }> & {
+  waitUntil(promise: Promise<unknown>): void
+}
+
+type ActivateEvent = Event & {
   waitUntil(promise: Promise<unknown>): void
 }
 
@@ -49,17 +53,17 @@ registerRoute(
 )
 
 registerRoute(
-  ({ url }) => url.hostname === 'fonts.googleapis.com',
-  new StaleWhileRevalidate({ cacheName: 'font-css' }),
-)
-
-registerRoute(
-  ({ url }) => url.hostname === 'fonts.gstatic.com',
+  ({ sameOrigin, request }) => sameOrigin && request.destination === 'font',
   new CacheFirst({
-    cacheName: 'fonts',
+    cacheName: 'fonts-v2',
     plugins: [new ExpirationPlugin({ maxEntries: 12, maxAgeSeconds: 365 * DAY })],
   }),
 )
+
+self.addEventListener('activate', (event) => {
+  const activate = event as ActivateEvent
+  activate.waitUntil(Promise.all(['font-css', 'fonts'].map((cache) => caches.delete(cache))))
+})
 
 /** Fills the pad cache, skipping what is already there, so a closed tab resumes next launch. */
 async function warmPads(urls: readonly string[]): Promise<void> {

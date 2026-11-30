@@ -74,7 +74,7 @@ export default function SignInPage() {
   if (needsEmail) {
     return (
       <Surface className="mx-auto max-w-md space-y-4 p-5 sm:p-8">
-        <h1 className="text-ui-text text-2xl font-bold">Finish signing in</h1>
+        <h1 className="font-display text-ui-text text-2xl font-bold">Finish signing in</h1>
         <p className="text-ui-text-muted text-sm">
           Enter the email address you used. This device doesn't have it saved.
         </p>
@@ -104,7 +104,7 @@ export default function SignInPage() {
 
   return (
     <Surface className="mx-auto max-w-md space-y-4 p-5 text-center sm:p-8">
-      <h1 className="text-ui-text text-2xl font-bold">Sign in</h1>
+      <h1 className="font-display text-ui-text text-2xl font-bold">Sign in</h1>
       <StatusBanner tone="info">{message ?? "This isn't a sign-in link."}</StatusBanner>
       <Button variant="secondary" onClick={() => navigate('/')}>
         Go back
