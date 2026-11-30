@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Line, Section } from '../../src/types/song'
 import {
   allocateColumnWidths,
@@ -11,6 +11,7 @@ import {
 } from '../../src/lib/songLayout'
 import { wrapLyricLine } from '../../src/lib/lyricWrap'
 import {
+  measureCharWidthAt16Px,
   nextFontSizeAfterOverflow,
   selectFitLayout,
   useFitToScreen,
@@ -447,6 +448,21 @@ describe('nextFontSizeAfterOverflow', () => {
   it('falls back to a 1px step when heights are unusable', () => {
     expect(nextFontSizeAfterOverflow(14, 11, 0, 0)).toBe(13)
     expect(nextFontSizeAfterOverflow(14, 11, 500, 0)).toBe(13)
+  })
+})
+
+describe('measureCharWidthAt16Px', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('probes with the sheet’s own font class and no inline font family', () => {
+    const viewport = document.createElement('div')
+    const createElement = vi.spyOn(document, 'createElement')
+
+    measureCharWidthAt16Px(viewport)
+
+    const probe = createElement.mock.results[0]?.value as HTMLElement
+    expect(probe.className).toBe('font-mono')
+    expect(probe.style.fontFamily).toBe('')
   })
 })
 

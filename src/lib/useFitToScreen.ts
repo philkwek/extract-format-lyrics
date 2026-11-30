@@ -52,7 +52,6 @@ const DEFAULT_SAFETY_PX = 8
 const MIN_WRAP_WIDTH_CH = 12
 /** Rows a wrapped lyric may take before the layout is rejected. */
 const MAX_WRAPPED_ROWS = 2
-const MONOSPACE_FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const COLUMN_COUNTS: SheetColumns[] = [1, 2, 3, 4]
 /** Widest first: at a given font size, more columns always wins. */
 const COLUMN_ORDER: SheetColumns[] = [4, 3, 2, 1]
@@ -257,17 +256,17 @@ export function nextFontSizeAfterOverflow(
   return Math.max(floorPx, Math.min(currentPx - 1, proportional))
 }
 
-function measureCharWidthAt16Px(viewport: HTMLElement): number {
+export function measureCharWidthAt16Px(viewport: HTMLElement): number {
   if (typeof document === 'undefined') return 9.6
 
   const probe = document.createElement('span')
   probe.setAttribute('aria-hidden', 'true')
+  probe.className = 'font-mono'
   probe.style.position = 'absolute'
   probe.style.left = '-9999px'
   probe.style.top = '0'
   probe.style.visibility = 'hidden'
   probe.style.whiteSpace = 'pre'
-  probe.style.fontFamily = MONOSPACE_FONT_STACK
   probe.style.fontSize = '16px'
   probe.style.lineHeight = '1'
   probe.textContent = '0000000000'

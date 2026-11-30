@@ -3,6 +3,7 @@ import { useReducedMotion } from 'motion/react'
 import { classes } from '../../lib/classes'
 import { partitionSections, type SheetColumns } from '../../lib/songLayout'
 import { toPresenterSections, usePresenterFit } from '../../lib/presenterFit'
+import { useFontsReady } from '../../lib/useFontsReady'
 import { BLANK_SECTION } from '../../lib/presenterNavigation'
 import {
   resolveAlign,
@@ -73,6 +74,7 @@ export default function PresenterCanvas({
   const [shownSectionIndex, setShownSectionIndex] = useState<number | null>(sectionIndex)
   const [visible, setVisible] = useState(true)
   const [lyricsVisible, setLyricsVisible] = useState(true)
+  const fontsReady = useFontsReady()
 
   const sameSong = Boolean(song && shownSong && song.entryId === shownSong.entryId)
   const displayedSong = sameSong ? song : shownSong
@@ -109,7 +111,7 @@ export default function PresenterCanvas({
   const { containerRef, fontPx, columns, fitsOnScreen } = usePresenterFit({
     enabled: Boolean(displayedSong) && !blackout,
     contentKey: displayedSong
-      ? contentKey(displayedSong, display, view, displayedSectionIndex)
+      ? `${contentKey(displayedSong, display, view, displayedSectionIndex)}|${fontsReady}`
       : '',
     maxFontPx,
     minFontPx,
