@@ -183,6 +183,19 @@ describe('App navigation visibility', () => {
     expect(screen.queryByText('Privacy and usage tracking')).toBeNull()
   })
 
+  it('uses the welcome chrome when /welcome has a trailing slash', async () => {
+    render(
+      <MemoryRouter initialEntries={['/welcome/']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Welcome Page Content')).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    expect(within(nav).getByRole('link', { name: 'Open the site' })).toBeTruthy()
+    expect(screen.queryByText('Privacy and usage tracking')).toBeNull()
+  })
+
   it('leaves the welcome-only links out of the navbar on other pages', () => {
     render(
       <MemoryRouter initialEntries={['/']}>

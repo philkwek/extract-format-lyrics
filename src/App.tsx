@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, NavLink, Route, Routes, useLocation, useMatch } from 'react-router-dom'
 import { BookOpen, Search } from 'lucide-react'
 import HomePage from './pages/HomePage'
 import SearchPage from './pages/SearchPage'
@@ -54,7 +54,7 @@ export function AppShell() {
   const isLyricsView = location.pathname.startsWith('/lyrics/')
   const isSessionView = location.pathname.startsWith('/session/')
   const isPresentView = location.pathname.startsWith('/present/')
-  const isWelcomeView = location.pathname === '/welcome'
+  const isWelcomeView = Boolean(useMatch('/welcome'))
   const isSharedLinkView = /^\/(s|live|lyrics)\//.test(location.pathname)
 
   return (

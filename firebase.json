@@ -49,7 +49,7 @@
         ]
       },
       {
-        "source": "/welcome/**",
+        "source": "/welcome/*.@(mp4|webm|webp)",
         "headers": [
           {
             "key": "Cache-Control",
