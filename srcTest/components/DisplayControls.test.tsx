@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import DisplayControls from '../../src/components/DisplayControls'
 import type { SongDisplayPrefs } from '../../src/lib/songPrefs'
 
@@ -75,10 +75,11 @@ describe('DisplayControls — Play Ambient Pad button', () => {
       />,
     )
 
-    const select = screen.getByLabelText('Transpose song') as HTMLSelectElement
-    const labels = Array.from(select.options).map((option) => option.textContent?.trim())
+    const trigger = screen.getByRole('button', { name: 'Transpose song' })
+    expect(trigger.textContent).toContain('Gb')
+    fireEvent.click(trigger)
+    const labels = screen.getAllByRole('option').map((option) => option.textContent?.trim())
 
-    expect(select.value).toBe('Gb')
     expect(labels).toContain('F# (Orig)')
     expect(labels).toContain('Gb (0)')
     expect(labels).not.toContain('Gb (Orig)')
@@ -149,13 +150,15 @@ describe('DisplayControls — Play Ambient Pad button', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Change pad key' }))
     const customTab = screen.getByRole('tab', { name: 'Custom' })
-    const dropdown = screen.getByLabelText('Custom pad key') as HTMLSelectElement
-    expect(dropdown.value).toBe('A')
+    const keyGroup = screen.getByRole('group', { name: 'Custom pad key' })
+    expect(within(keyGroup).getByRole('button', { name: 'A' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
 
-    const position = customTab.compareDocumentPosition(dropdown)
+    const position = customTab.compareDocumentPosition(keyGroup)
     expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    fireEvent.change(dropdown, { target: { value: 'Bb' } })
+    fireEvent.click(within(keyGroup).getByRole('button', { name: 'Bb' }))
     expect(onSelectCustomPadKey).toHaveBeenCalledWith('Bb')
   })
 
@@ -173,8 +176,10 @@ describe('DisplayControls — Play Ambient Pad button', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Change pad key' }))
-    const dropdown = screen.getByLabelText('Custom pad key') as HTMLSelectElement
-    expect(dropdown.value).toBe('D')
+    const keyGroup = screen.getByRole('group', { name: 'Custom pad key' })
+    expect(within(keyGroup).getByRole('button', { name: 'D' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
   })
 })
 

@@ -339,7 +339,9 @@ describe('HomePage native dialog replacements', () => {
   it('renames a set using the modal dialog instead of window.prompt', async () => {
     const stored = { createdAt: 0, songs: [], id: 's1', name: 'Sunday Set' }
     vi.spyOn(sessionStoreModule.sessionStore, 'getAllSessions').mockResolvedValue([stored] as never)
-    const renameSpy = vi.spyOn(sessionStoreModule.sessionStore, 'renameSession').mockResolvedValue()
+    const renameSpy = vi
+      .spyOn(sessionStoreModule.sessionStore, 'renameSession')
+      .mockResolvedValue(stored as never)
 
     render(
       <MemoryRouter>

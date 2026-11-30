@@ -166,11 +166,13 @@ describe('usage events at action boundaries', () => {
 
   it('persists privacy choices and displays them after remounting', () => {
     const first = render(<PrivacyPage />)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Usage tracking' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Usage tracking' }))
     expect(localStorage.getItem('usage-tracking-disabled')).toBe('true')
     expect(screen.getByRole('status').textContent).toContain('off')
     first.unmount()
     render(<PrivacyPage />)
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByRole('switch', { name: 'Usage tracking' }).getAttribute('aria-checked')).toBe(
+      'false',
+    )
   })
 })
