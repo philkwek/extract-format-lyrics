@@ -30,7 +30,7 @@ describe('Journey', () => {
     return padStepCopy
   }
 
-  it('renders the three chapters, all seven steps and the rail', () => {
+  it('renders the three chapters, all eight steps and the rail', () => {
     const padCopy = renderJourney()
 
     for (const id of ['ch-1', 'ch-2', 'ch-3']) {
@@ -56,7 +56,7 @@ describe('Journey', () => {
     expect(within(rail).getByRole('link', { name: 'Questions' })).toBeTruthy()
   })
 
-  it('puts the pad step before Step 7 inside chapter 3', () => {
+  it('puts the pad step before Step 8 inside chapter 3', () => {
     renderJourney()
 
     const chapter3 = document.getElementById('ch-3')

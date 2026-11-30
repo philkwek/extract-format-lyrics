@@ -10,7 +10,7 @@ const extensions = ['mp4', 'webm', 'webp'] as const
 
 describe('welcome content', () => {
   it('has a file for every clip in both themes', () => {
-    expect(welcomeClips).toHaveLength(9)
+    expect(welcomeClips).toHaveLength(10)
 
     const missing: string[] = []
     for (const clip of welcomeClips) {
@@ -27,7 +27,7 @@ describe('welcome content', () => {
 
   it('points every step clip at a file in the manifest', () => {
     const bases = new Set(welcomeClips.map((clip) => clip.base))
-    expect(steps).toHaveLength(7)
+    expect(steps).toHaveLength(8)
 
     for (const step of steps) {
       if (step.clip) expect(bases.has(step.clip)).toBe(true)

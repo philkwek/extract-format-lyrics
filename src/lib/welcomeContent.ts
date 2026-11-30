@@ -10,6 +10,7 @@ export type ClipBase =
   | 'welcome-step-1-pick-songs'
   | 'welcome-step-2-change-key'
   | 'welcome-step-3-edit-sections'
+  | 'welcome-step-3b-fix-chord'
   | 'welcome-step-4-arrange'
   | 'welcome-step-5-share-lyrics'
   | 'welcome-step-5-present'
@@ -63,6 +64,10 @@ export const welcomeClips: WelcomeClip[] = [
   {
     base: 'welcome-step-3-edit-sections',
     label: 'Renaming and removing sections of a song',
+  },
+  {
+    base: 'welcome-step-3b-fix-chord',
+    label: 'Tapping a chord to change it, then moving it over the right word with Edit position',
   },
   {
     base: 'welcome-step-4-arrange',
@@ -272,9 +277,29 @@ export const steps: StepCopy[] = [
     ],
   },
   {
-    id: 'arrange',
+    id: 'edit-chords',
     chapter: 1,
     eyebrow: 'Step 4',
+    title: 'Edit chords',
+    clip: 'welcome-step-3b-fix-chord',
+    paragraphs: [
+      [
+        { text: 'Tap ' },
+        { text: 'Edit chords', bold: true },
+        { text: ', then tap any chord to change it. To move it, tap ' },
+        { text: 'Edit position', bold: true },
+        {
+          text: ' and nudge it left or right until it sits over the right word. Tap ',
+        },
+        { text: 'Save edits', bold: true },
+        { text: " when you're done." },
+      ],
+    ],
+  },
+  {
+    id: 'arrange',
+    chapter: 1,
+    eyebrow: 'Step 5',
     title: 'Put the songs in order',
     clip: 'welcome-step-4-arrange',
     paragraphs: [
@@ -290,7 +315,7 @@ export const steps: StepCopy[] = [
   {
     id: 'share',
     chapter: 2,
-    eyebrow: 'Step 5',
+    eyebrow: 'Step 6',
     title: 'Share it',
     paragraphs: [[{ text: 'Pick how you want to share the set.' }]],
     options: shareOptions,
@@ -298,7 +323,7 @@ export const steps: StepCopy[] = [
   {
     id: 'pad',
     chapter: 3,
-    eyebrow: 'Step 6',
+    eyebrow: 'Step 7',
     title: 'Fill the atmosphere with a pad',
     paragraphs: [
       [
@@ -315,7 +340,7 @@ export const steps: StepCopy[] = [
   {
     id: 'full-screen',
     chapter: 3,
-    eyebrow: 'Step 7',
+    eyebrow: 'Step 8',
     title: 'Go full screen',
     clip: 'welcome-step-7-full-screen',
     paragraphs: [
