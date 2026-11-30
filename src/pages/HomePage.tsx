@@ -774,7 +774,7 @@ export default function HomePage() {
             type="text"
             value={renameValue}
             onChange={(e) => setRenameValue(e.target.value)}
-            className="ui-field w-full"
+            className="ui-field w-full px-3 py-2"
           />
         </form>
       </OverlayDialog>
