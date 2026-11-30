@@ -133,23 +133,48 @@ export default function HomePage() {
     undo: undoSetRemoval,
   } = usePendingRemoval<Session>({ onCommit: commitSetRemoval, onError: setDeleteError })
 
-  const visibleSessions = pendingSetRemoval
-    ? sessions.filter((session) => session.id !== pendingSetRemoval.id)
-    : sessions
+  const commitLibraryClear = useCallback(async () => {
+    await songCache.clearAll()
+    const all = await sessionStore.getAllSessions()
+    for (const s of all) {
+      await sessionStore.deleteSession(s.id)
+    }
+    setSessions([])
+    await clearRecentSharedLyrics()
+    setRecentLyrics([])
+  }, [])
+
+  const {
+    pending: pendingLibraryClear,
+    start: startLibraryClear,
+    undo: undoLibraryClear,
+  } = usePendingRemoval<boolean>({ onCommit: commitLibraryClear })
+
+  const visibleSessions = pendingLibraryClear
+    ? []
+    : pendingSetRemoval
+      ? sessions.filter((session) => session.id !== pendingSetRemoval.id)
+      : sessions
+  const visibleRecentLyrics = pendingLibraryClear ? [] : recentLyrics
   const conflictSessions = visibleSessions.filter(
     (session) => syncState.conflicts.has(session.id) || syncState.deletedElsewhere.has(session.id),
   )
 
-  const undoNote = useMemo<ChangeNote | null>(
-    () =>
-      pendingSetRemoval
-        ? {
-            text: 'Set deleted',
-            action: { label: 'Undo', run: undoSetRemoval },
-          }
-        : null,
-    [pendingSetRemoval, undoSetRemoval],
-  )
+  const undoNote = useMemo<ChangeNote | null>(() => {
+    if (pendingLibraryClear) {
+      return {
+        text: 'Library cleared',
+        action: { label: 'Undo', run: undoLibraryClear },
+      }
+    }
+    if (pendingSetRemoval) {
+      return {
+        text: 'Set deleted',
+        action: { label: 'Undo', run: undoSetRemoval },
+      }
+    }
+    return null
+  }, [pendingLibraryClear, undoLibraryClear, pendingSetRemoval, undoSetRemoval])
   const dismissUndoToast = useCallback(() => undefined, [])
 
   const handleDeleteRecentLyrics = async (id: string, e: React.MouseEvent) => {
@@ -172,16 +197,9 @@ export default function HomePage() {
     setConfirmingClearLibrary(true)
   }
 
-  const confirmClearLibrary = async () => {
+  const confirmClearLibrary = () => {
     setConfirmingClearLibrary(false)
-    await songCache.clearAll()
-    const all = await sessionStore.getAllSessions()
-    for (const s of all) {
-      await sessionStore.deleteSession(s.id)
-    }
-    setSessions([])
-    await clearRecentSharedLyrics()
-    setRecentLyrics([])
+    startLibraryClear(true)
   }
 
   const handleExtract = async () => {
@@ -450,7 +468,7 @@ export default function HomePage() {
               Sessions are saved locally within your browser.
             </p>
           </div>
-          {(syncState.signedIn || visibleSessions.length > 0 || recentLyrics.length > 0) && (
+          {(syncState.signedIn || visibleSessions.length > 0 || visibleRecentLyrics.length > 0) && (
             <div className="flex flex-wrap items-center justify-end gap-2">
               {syncState.signedIn && (
                 <Button
@@ -462,7 +480,7 @@ export default function HomePage() {
                   Show deleted sets
                 </Button>
               )}
-              {(visibleSessions.length > 0 || recentLyrics.length > 0) && (
+              {(visibleSessions.length > 0 || visibleRecentLyrics.length > 0) && (
                 <Button
                   variant="danger"
                   size="sm"
@@ -626,7 +644,7 @@ export default function HomePage() {
       </div>
 
       {/* Recent Shared Lyrics */}
-      {recentLyrics.length > 0 && (
+      {visibleRecentLyrics.length > 0 && (
         <div>
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
@@ -640,7 +658,7 @@ export default function HomePage() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {recentLyrics.map((item) => {
+            {visibleRecentLyrics.map((item) => {
               const isExpired = new Date(item.expiresAt).getTime() < currentTime
               return (
                 <article
@@ -783,10 +801,10 @@ export default function HomePage() {
         open={confirmingClearLibrary}
         onClose={() => setConfirmingClearLibrary(false)}
         title="Clear cache?"
-        description="Clear all cached songs, sessions, and recent lyrics?"
+        description="Clear all cached songs, sessions, and recent lyrics? You can undo for 5 seconds."
         confirmLabel="Clear cache"
         destructive
-        onConfirm={() => void confirmClearLibrary()}
+        onConfirm={confirmClearLibrary}
       />
 
       <RecentlyDeletedDialog
@@ -798,7 +816,9 @@ export default function HomePage() {
         note={tray.undoNote ?? undoNote}
         onDismiss={dismissUndoToast}
         progressMs={UNDO_WINDOW_MS}
-        progressKey={tray.undoKey ?? pendingSetRemoval?.id}
+        progressKey={
+          tray.undoKey ?? (pendingLibraryClear ? 'clear-library' : pendingSetRemoval?.id)
+        }
         pauseOnHover={false}
         dismissible={false}
       />

@@ -333,6 +333,7 @@ describe('HomePage song tray', () => {
 describe('HomePage native dialog replacements', () => {
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -363,7 +364,7 @@ describe('HomePage native dialog replacements', () => {
     })
   })
 
-  it('opens ConfirmDialog before clearing cached data', async () => {
+  it('opens ConfirmDialog and uses 5-second undo before clearing cached data', async () => {
     const stored = { createdAt: 0, songs: [], id: 's1', name: 'Sunday Set' }
     vi.spyOn(sessionStoreModule.sessionStore, 'getAllSessions').mockResolvedValue([stored] as never)
     const clearSpy = vi.spyOn(songCache, 'clearAll').mockResolvedValue()
@@ -379,16 +380,47 @@ describe('HomePage native dialog replacements', () => {
     expect(screen.getByRole('dialog', { name: 'Clear cache?' })).toBeTruthy()
     expect(clearSpy).not.toHaveBeenCalled()
 
+    vi.useFakeTimers()
     const dialog = screen.getByRole('dialog', { name: 'Clear cache?' })
     const confirmBtn = Array.from(dialog.querySelectorAll('button')).find(
       (b) => b.textContent === 'Clear cache',
     )!
     fireEvent.click(confirmBtn)
+    await act(async () => {})
 
-    await waitFor(() => {
-      expect(clearSpy).toHaveBeenCalledTimes(1)
-      expect(delSpy).toHaveBeenCalledWith('s1')
+    expect(screen.queryByRole('link', { name: /Sunday Set/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
+    expect(clearSpy).not.toHaveBeenCalled()
+
+    // Undo restores the library without clearing storage.
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await act(async () => {})
+    expect(screen.getByRole('link', { name: /Sunday Set/ })).toBeTruthy()
+
+    await act(async () => {
+      vi.advanceTimersByTime(10000)
     })
+    expect(clearSpy).not.toHaveBeenCalled()
+
+    // Confirming again and waiting 5 seconds commits the clear.
+    vi.useRealTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear library' }))
+    vi.useFakeTimers()
+    const dialog2 = screen.getByRole('dialog', { name: 'Clear cache?' })
+    const confirmBtn2 = Array.from(dialog2.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Clear cache',
+    )!
+    fireEvent.click(confirmBtn2)
+    await act(async () => {})
+    expect(clearSpy).not.toHaveBeenCalled()
+
+    await act(async () => {
+      vi.advanceTimersByTime(5000)
+    })
+    await act(async () => {})
+
+    expect(clearSpy).toHaveBeenCalledTimes(1)
+    expect(delSpy).toHaveBeenCalledWith('s1')
   })
 
   it('shows an inline dismissible error banner when setlist creation fails', async () => {
