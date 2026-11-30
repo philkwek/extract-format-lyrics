@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { setTrackingEnabled, trackingEnabled } from '../lib/analytics'
-import { Button, Surface } from '../components/ui'
+import { Button, Surface, Switch } from '../components/ui'
 import { useSeo } from '../lib/useSeo'
 
 export default function PrivacyPage() {
@@ -42,18 +42,17 @@ export default function PrivacyPage() {
         link IDs. And of course, everything is free and I do not place ads, so your data isn't being
         used for profit!
       </p>
-      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--ui-border)] p-4">
-        <input
-          type="checkbox"
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] p-4">
+        <span className="font-medium text-[var(--ui-text)]">Usage tracking</span>
+        <Switch
+          label="Usage tracking"
           checked={enabled}
-          onChange={(event) => {
-            setTrackingEnabled(event.target.checked)
-            setEnabled(event.target.checked)
+          onChange={(next) => {
+            setTrackingEnabled(next)
+            setEnabled(next)
           }}
-          className="h-5 w-5"
         />
-        <span>Usage tracking</span>
-      </label>
+      </div>
       <p role="status">Usage tracking is {enabled ? 'on' : 'off'} for this browser.</p>
       <p>
         Turning tracking off stops future collection in this browser. It does not delete data
