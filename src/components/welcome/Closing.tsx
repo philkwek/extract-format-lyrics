@@ -1,8 +1,18 @@
+import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { installStore, useInstallNotice, type InstallPromptStore } from '../../lib/installPrompt'
 import { closingCopy } from '../../lib/welcomeContent'
+import InstallStepsDialog from '../InstallStepsDialog'
 
-export default function Closing() {
+export default function Closing({
+  install: store = installStore,
+}: {
+  install?: InstallPromptStore
+}) {
+  const install = useInstallNotice(store)
+  const [stepsOpen, setStepsOpen] = useState(false)
+
   return (
     <section
       aria-labelledby="closing-heading"
@@ -23,14 +33,25 @@ export default function Closing() {
             {closingCopy.primaryLabel}
             <ArrowRight size={18} aria-hidden="true" />
           </Link>
-          <Link
-            to="/"
-            className="text-ui-text-muted hover:text-ui-text focus-visible:ring-ui-focus w-full rounded-md py-2 text-center text-[15px] font-medium underline underline-offset-4 outline-none focus-visible:ring-3 sm:w-auto"
-          >
-            {closingCopy.secondaryLabel}
-          </Link>
+          {!install.installed && (
+            <button
+              type="button"
+              onClick={() => {
+                if (install.canPrompt) void install.promptInstall()
+                else setStepsOpen(true)
+              }}
+              className="text-ui-text-muted hover:text-ui-text focus-visible:ring-ui-focus w-full rounded-md py-2 text-center text-[15px] font-medium underline underline-offset-4 outline-none focus-visible:ring-3 sm:w-auto"
+            >
+              {closingCopy.secondaryLabel}
+            </button>
+          )}
         </div>
       </div>
+      <InstallStepsDialog
+        isOpen={stepsOpen}
+        platform={install.platform}
+        onClose={() => setStepsOpen(false)}
+      />
     </section>
   )
 }

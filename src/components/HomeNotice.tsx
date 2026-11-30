@@ -53,7 +53,11 @@ export default function HomeNotice({
       >
         Open this site directly from your device, now also with offline view support!
       </StatusBanner>
-      <InstallStepsDialog isOpen={stepsOpen} onClose={() => setStepsOpen(false)} />
+      <InstallStepsDialog
+        isOpen={stepsOpen}
+        platform={install.platform}
+        onClose={() => setStepsOpen(false)}
+      />
     </>
   )
 }
