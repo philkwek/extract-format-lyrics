@@ -102,12 +102,8 @@ import { currentSongSender } from '../lib/presenterCurrent'
 import { useFullScreenLayout } from '../lib/useMediaQuery'
 import { useOnlineStatus } from '../lib/useOnlineStatus'
 import { useWakeLock } from '../lib/useWakeLock'
-import {
-  ambientPadPlayer,
-  resolvePadKey,
-  type AmbientPadState,
-  type PadKey,
-} from '../lib/ambientPadPlayer'
+import { resolvePadKey, type PadKey } from '../lib/ambientPadPlayer'
+import { usePadPlayback } from '../lib/usePadPlayback'
 import { useChromeVisibility } from '../lib/chromeVisibility'
 import type { FitLayout } from '../lib/useFitToScreen'
 import { useSeo } from '../lib/useSeo'
@@ -335,7 +331,6 @@ export default function SessionPage() {
   const deferRef = useRef(false)
   const onHostUpdateRef = useRef<(next: Session) => void>(() => {})
   const [hostChanges, setHostChanges] = useState<HostChange[] | null>(null)
-  const [padState, setPadState] = useState<AmbientPadState>(() => ambientPadPlayer.getState())
   const [isFullScreen, setIsFullScreen] = useState(false)
   const fullScreenLayout = useFullScreenLayout()
   const isPhonePortrait = fullScreenLayout === 'phone-portrait'
@@ -619,32 +614,7 @@ export default function SessionPage() {
       ? (resolvePadKey(currentItem?.customPadKey) ?? resolvePadKey(currentKey) ?? 'C')
       : (resolvePadKey(currentKey) ?? 'C')
   const effectivePadKey = padKeyMode === 'custom' ? customPadKey : currentKey
-
-  useEffect(() => {
-    const unsubscribe = ambientPadPlayer.subscribe(setPadState)
-    return () => {
-      unsubscribe()
-      ambientPadPlayer.stop()
-    }
-  }, [])
-
-  useEffect(() => {
-    if (padState.isPlaying && effectivePadKey) {
-      void ambientPadPlayer.setKey(effectivePadKey).catch(() => {
-        // Ignore audio transition errors
-      })
-    }
-  }, [effectivePadKey, padState.isPlaying])
-
-  const handleTogglePad = () => {
-    if (padState.isPlaying) {
-      ambientPadPlayer.stop()
-    } else if (effectivePadKey) {
-      void ambientPadPlayer.play(effectivePadKey).catch(() => {
-        // Ignore audio start errors
-      })
-    }
-  }
+  const { padState, togglePad } = usePadPlayback(effectivePadKey)
 
   // Preference storage is not reactive, so prefsRevision makes a control click
   // render immediately after persisting the new values.
@@ -2201,7 +2171,7 @@ export default function SessionPage() {
               isPadLoading={padState.isLoading}
               onChangePadKeyMode={guardedChangePadKeyMode}
               onSelectCustomPadKey={guardedSelectCustomPadKey}
-              onTogglePad={handleTogglePad}
+              onTogglePad={togglePad}
               variant="fullscreen"
             />
             <Button
@@ -2298,7 +2268,7 @@ export default function SessionPage() {
                       customPadKey={customPadKey}
                       onChangePadKeyMode={guardedChangePadKeyMode}
                       onSelectCustomPadKey={guardedSelectCustomPadKey}
-                      onTogglePad={handleTogglePad}
+                      onTogglePad={togglePad}
                       onToggleEditChords={() => {
                         const toggle = () =>
                           setIsEditingChords((prev) => {
