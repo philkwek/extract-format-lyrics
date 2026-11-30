@@ -40,7 +40,11 @@ export default defineConfig({
       // public/site.webmanifest stays the one manifest.
       manifest: false,
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: [
+          '**/*.{js,css,html,svg,png,ico,webmanifest}',
+          '**/*-latin-wght-normal-*.woff2',
+          '**/*-latin-opsz-normal-*.woff2',
+        ],
         globIgnores: ['pads/**', 'og-image.png'],
       },
       devOptions: { enabled: false },

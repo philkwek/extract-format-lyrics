@@ -30,7 +30,7 @@ export default function PrivacyPage() {
       >
         Go back
       </Button>
-      <h1 className="text-2xl font-bold">Privacy and usage tracking</h1>
+      <h1 className="font-display text-2xl font-bold">Privacy and usage tracking</h1>
       <p>
         Hi there! Phil here, I use Google Analytics to track how much this site is being used.
         Anonymous details like device type & actions performed (eg: Number of Songs imported, Number
