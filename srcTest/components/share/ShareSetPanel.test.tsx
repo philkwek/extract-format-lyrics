@@ -226,4 +226,22 @@ describe('ShareSetPanel', () => {
     expect(songs).not.toBe(followedSession.songs)
     expect(songs[0].customSections).not.toBe(followedSession.songs[0].customSections)
   })
+
+  it('shows inline manual-copy hint instead of window.prompt when clipboard fails', async () => {
+    writeText.mockRejectedValueOnce(new Error('NotAllowedError'))
+    const promptSpy = vi.spyOn(window, 'prompt').mockImplementation(() => null)
+
+    renderPanel(
+      <Routes>
+        <Route path="/" element={<ShareSetPanel session={followedSession} />} />
+      </Routes>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+
+    expect(await screen.findByText('Copy the link manually')).toBeTruthy()
+    expect(promptSpy).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByDisplayValue(`${window.location.origin}/live/live-abc`))
+    promptSpy.mockRestore()
+  })
 })

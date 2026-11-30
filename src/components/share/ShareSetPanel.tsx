@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, CopyPlus, Link2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -20,6 +20,8 @@ interface ShareSetPanelProps {
 
 export default function ShareSetPanel({ session, canShareLive = true }: ShareSetPanelProps) {
   const [copied, setCopied] = useState(false)
+  const [manualCopyHint, setManualCopyHint] = useState(false)
+  const inputRef = useRef<HTMLInputElement | null>(null)
   const [liveUrl, setLiveUrl] = useState<string | null>(null)
   const [expiresAt, setExpiresAt] = useState<string | null>(null)
   const [status, setStatus] = useState<LiveShareStatus>('ok')
@@ -48,10 +50,13 @@ export default function ShareSetPanel({ session, canShareLive = true }: ShareSet
   const copyText = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
+      setManualCopyHint(false)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {
-      window.prompt('Copy this share link:', text)
+      setManualCopyHint(true)
+      inputRef.current?.focus()
+      inputRef.current?.select()
     }
   }
 
@@ -123,12 +128,18 @@ export default function ShareSetPanel({ session, canShareLive = true }: ShareSet
               Live link
             </label>
             <input
+              ref={inputRef}
               id="share-source-live-url"
               type="text"
               readOnly
               value={liveSourceUrl}
               className="ui-field px-3 py-2.5 font-mono text-xs select-all"
             />
+            {manualCopyHint && (
+              <p role="status" className="text-ui-text-muted text-xs leading-5">
+                Copy the link manually
+              </p>
+            )}
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               <Button
                 variant="secondary"
@@ -205,6 +216,7 @@ export default function ShareSetPanel({ session, canShareLive = true }: ShareSet
                     aria-hidden="true"
                   />
                   <input
+                    ref={inputRef}
                     type="text"
                     readOnly
                     aria-label="Live share link"
@@ -221,6 +233,11 @@ export default function ShareSetPanel({ session, canShareLive = true }: ShareSet
                   {copied ? 'Copied' : 'Copy'}
                 </Button>
               </div>
+              {manualCopyHint && (
+                <p role="status" className="text-ui-text-muted text-xs leading-5">
+                  Copy the link manually
+                </p>
+              )}
               {expiresAt && (
                 <p className="text-ui-text-muted text-xs leading-5">
                   Link works until {new Date(expiresAt).toLocaleDateString()}

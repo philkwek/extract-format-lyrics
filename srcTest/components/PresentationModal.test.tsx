@@ -197,4 +197,22 @@ describe('PresentationModal', () => {
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Network down'))
   })
+
+  it('shows inline presenter URL field instead of window.prompt when clipboard fails', async () => {
+    writeText.mockRejectedValueOnce(new Error('NotAllowedError'))
+    const promptSpy = vi.spyOn(window, 'prompt').mockImplementation(() => null)
+
+    render(<PresentationModal session={session} songsData={songsData} isOpen onClose={vi.fn()} />)
+
+    const button = screen.getByRole('button', {
+      name: 'Copy link',
+    }) as HTMLButtonElement
+    await waitFor(() => expect(button.disabled).toBe(false))
+    fireEvent.click(button)
+
+    expect(await screen.findByText('Copy the link manually')).toBeTruthy()
+    expect(promptSpy).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Presenter link')).toBeTruthy()
+    promptSpy.mockRestore()
+  })
 })

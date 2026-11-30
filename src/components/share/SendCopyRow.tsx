@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, Copy, Link2 } from 'lucide-react'
 import { ensureSetLinkFresh } from '../../lib/setLinkSync'
 import { sessionPath, type Session } from '../../lib/sessionStore'
@@ -19,16 +19,21 @@ interface SendCopyRowProps {
 
 export default function SendCopyRow({ session, canShareLive }: SendCopyRowProps) {
   const [copied, setCopied] = useState(false)
+  const [manualCopyHint, setManualCopyHint] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
 
   const copyText = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
+      setManualCopyHint(false)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {
-      window.prompt('Copy this share link:', text)
+      setManualCopyHint(true)
+      inputRef.current?.focus()
+      inputRef.current?.select()
     }
   }
 
@@ -59,6 +64,7 @@ export default function SendCopyRow({ session, canShareLive }: SendCopyRowProps)
             aria-hidden="true"
           />
           <input
+            ref={inputRef}
             type="text"
             readOnly
             aria-label="Set copy link"
@@ -79,6 +85,11 @@ export default function SendCopyRow({ session, canShareLive }: SendCopyRowProps)
       <p className="text-ui-text-muted text-xs leading-5">
         They get their own copy. Your chord changes stay with you.
       </p>
+      {manualCopyHint && (
+        <p role="status" className="text-ui-text-muted text-xs leading-5">
+          Copy the link manually
+        </p>
+      )}
       {hasUploads && canShareLive && (
         <p className="text-ui-text-muted text-xs leading-5">
           Uploaded sheets aren&rsquo;t included. Use <strong>Share live</strong> to send them.

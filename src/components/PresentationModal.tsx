@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AppWindow, Check, Copy, Monitor } from 'lucide-react'
 import type { Session } from '../lib/sessionStore'
 import type { Song } from '../types/song'
@@ -20,6 +20,8 @@ export default function PresentationModal({
   onClose,
 }: PresentationModalProps) {
   const [presenterCopied, setPresenterCopied] = useState(false)
+  const [manualCopyUrl, setManualCopyUrl] = useState<string | null>(null)
+  const manualInputRef = useRef<HTMLInputElement | null>(null)
   const { publicationId, isPublished, isSaving, initialized, error, setError, publish } =
     useLyricsPublication(session, songsData)
 
@@ -38,10 +40,15 @@ export default function PresentationModal({
     const url = presenterUrl(id)
     try {
       await navigator.clipboard.writeText(url)
+      setManualCopyUrl(null)
       setPresenterCopied(true)
       setTimeout(() => setPresenterCopied(false), 2500)
     } catch {
-      window.prompt('Copy this presenter link:', url)
+      setManualCopyUrl(url)
+      window.requestAnimationFrame(() => {
+        manualInputRef.current?.focus()
+        manualInputRef.current?.select()
+      })
     }
   }
 
@@ -120,6 +127,22 @@ export default function PresentationModal({
             </Button>
           </div>
         </div>
+
+        {manualCopyUrl && (
+          <div className="space-y-1 pt-2">
+            <input
+              ref={manualInputRef}
+              type="text"
+              readOnly
+              aria-label="Presenter link"
+              value={manualCopyUrl}
+              className="ui-field px-3 py-2 font-mono text-xs select-all"
+            />
+            <p role="status" className="text-ui-text-muted text-xs leading-5">
+              Copy the link manually
+            </p>
+          </div>
+        )}
 
         {error && (
           <p role="alert" className="text-[11px] text-red-600 dark:text-red-300">

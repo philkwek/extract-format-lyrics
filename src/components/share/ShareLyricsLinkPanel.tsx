@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, Copy, Eye, Link2 } from 'lucide-react'
 import type { Session } from '../../lib/sessionStore'
 import type { SharedLyricsPayload, Song } from '../../types/song'
@@ -14,6 +14,8 @@ interface ShareLyricsLinkPanelProps {
 
 export default function ShareLyricsLinkPanel({ session, songsData }: ShareLyricsLinkPanelProps) {
   const [copied, setCopied] = useState(false)
+  const [manualCopyHint, setManualCopyHint] = useState(false)
+  const inputRef = useRef<HTMLInputElement | null>(null)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [previewPayload, setPreviewPayload] = useState<SharedLyricsPayload | null>(null)
   const { shareUrl, expiresAt, isPublished, isSaving, initialized, error, setError, publish } =
@@ -23,10 +25,13 @@ export default function ShareLyricsLinkPanel({ session, songsData }: ShareLyrics
     try {
       if (!shareUrl) return
       await navigator.clipboard.writeText(shareUrl)
+      setManualCopyHint(false)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {
-      window.prompt('Copy this lyrics link:', shareUrl || '')
+      setManualCopyHint(true)
+      inputRef.current?.focus()
+      inputRef.current?.select()
     }
   }
 
@@ -66,6 +71,7 @@ export default function ShareLyricsLinkPanel({ session, songsData }: ShareLyrics
                 aria-hidden="true"
               />
               <input
+                ref={inputRef}
                 type="text"
                 readOnly
                 aria-label="Lyrics link"
@@ -104,6 +110,12 @@ export default function ShareLyricsLinkPanel({ session, songsData }: ShareLyrics
               </Button>
             )}
           </div>
+
+          {manualCopyHint && (
+            <p role="status" className="text-ui-text-muted text-xs leading-5">
+              Copy the link manually
+            </p>
+          )}
 
           <p className="text-ui-text-muted text-xs leading-5">
             {isPublished && expiresAt

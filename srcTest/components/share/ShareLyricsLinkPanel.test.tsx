@@ -252,4 +252,18 @@ describe('ShareLyricsLinkPanel', () => {
     expect(screen.queryByRole('button', { name: 'Open presenter window' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull()
   })
+
+  it('shows inline manual-copy hint instead of window.prompt when clipboard fails', async () => {
+    writeText.mockRejectedValueOnce(new Error('NotAllowedError'))
+    const promptSpy = vi.spyOn(window, 'prompt').mockImplementation(() => null)
+
+    render(<ShareLyricsLinkPanel session={session} songsData={songsData} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy' }))
+
+    expect(await screen.findByText('Copy the link manually')).toBeTruthy()
+    expect(promptSpy).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByLabelText('Lyrics link'))
+    promptSpy.mockRestore()
+  })
 })

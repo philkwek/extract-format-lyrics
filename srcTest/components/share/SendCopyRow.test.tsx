@@ -82,4 +82,17 @@ describe('SendCopyRow', () => {
     render(<SendCopyRow session={uploadsSession} canShareLive />)
     expect(screen.getByText(/Uploaded sheets/)).toBeTruthy()
   })
+
+  it('shows inline manual-copy hint instead of window.prompt when clipboard fails', async () => {
+    writeText.mockRejectedValueOnce(new Error('NotAllowedError'))
+    const promptSpy = vi.spyOn(window, 'prompt').mockImplementation(() => null)
+    render(<SendCopyRow session={session} canShareLive />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    expect(await screen.findByText('Copy the link manually')).toBeTruthy()
+    expect(promptSpy).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByLabelText('Set copy link'))
+    promptSpy.mockRestore()
+  })
 })
