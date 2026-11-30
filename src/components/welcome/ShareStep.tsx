@@ -49,7 +49,7 @@ export default function ShareStep() {
             <StepVideo
               key={selected.id}
               base={selected.clip}
-              label={clip?.labelLight ?? selected.label}
+              label={clip?.label ?? selected.label}
               className="w-full"
             />
             <div className="flex flex-col gap-2.5 px-4 pt-1 pb-5 md:px-1 md:pt-0 md:pb-1">

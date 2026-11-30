@@ -19,8 +19,7 @@ export type ClipBase =
 
 export interface WelcomeClip {
   base: ClipBase
-  labelLight: string
-  labelDark: string
+  label: string
 }
 
 export interface ChapterCopy {
@@ -55,48 +54,39 @@ export interface FaqItem {
 export const welcomeClips: WelcomeClip[] = [
   {
     base: 'welcome-step-1-pick-songs',
-    labelLight: 'Searching for songs, adding them to the tray and creating a set',
-    labelDark: 'Searching for songs, adding them to the tray and creating a set',
+    label: 'Searching for songs, adding them to the tray and creating a set',
   },
   {
     base: 'welcome-step-2-change-key',
-    labelLight: 'Opening the Key menu and changing the key of a song',
-    labelDark: 'Opening the Key menu and changing the key of a song',
+    label: 'Opening the Key menu and changing the key of a song',
   },
   {
     base: 'welcome-step-3-edit-sections',
-    labelLight: 'Renaming and removing sections of a song',
-    labelDark: 'Renaming and removing sections of a song',
+    label: 'Renaming and removing sections of a song',
   },
   {
     base: 'welcome-step-4-arrange',
-    labelLight: 'Dragging songs into a new order in the set',
-    labelDark: 'Dragging songs into a new order in the set',
+    label: 'Dragging songs into a new order in the set',
   },
   {
     base: 'welcome-step-5-share-lyrics',
-    labelLight: 'Sharing a set as lyrics only, with a link ready to copy',
-    labelDark: 'Sharing a set as lyrics only, with a link ready to copy',
+    label: 'Sharing a set as lyrics only, with a link ready to copy',
   },
   {
     base: 'welcome-step-5-present',
-    labelLight: 'Starting a presentation and moving between sections on the TV',
-    labelDark: 'Starting a presentation and moving between sections on the TV',
+    label: 'Starting a presentation and moving between sections on the TV',
   },
   {
     base: 'welcome-step-5-send-copy',
-    labelLight: 'Sending a copy of the set to a friend',
-    labelDark: 'Sending a copy of the set to a friend',
+    label: 'Sending a copy of the set to a friend',
   },
   {
     base: 'welcome-step-5-share-live',
-    labelLight: 'Sharing the whole set live, with Share live turned on',
-    labelDark: 'Sharing the whole set live, with Share live turned on',
+    label: 'Sharing the whole set live, with Share live turned on',
   },
   {
     base: 'welcome-step-7-full-screen',
-    labelLight: 'Going full screen and fitting the whole song on the screen',
-    labelDark: 'Going full screen and fitting the whole song on the screen',
+    label: 'Going full screen and fitting the whole song on the screen',
   },
 ]
 

@@ -22,7 +22,7 @@ function StepCard({ step }: { step: StepCopy }) {
       {step.clip && clip ? (
         <StepVideo
           base={step.clip}
-          label={clip.labelLight}
+          label={clip.label}
           className="w-full md:mx-auto md:max-w-[720px]"
         />
       ) : null}
