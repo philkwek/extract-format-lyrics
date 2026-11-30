@@ -95,7 +95,7 @@ export function AppShell() {
                   </div>
                   <ThemeToggle compact />
                   <NavLink to="/" className="ui-button ui-button--sm ui-button--primary">
-                    Open the app
+                    Open the site
                   </NavLink>
                 </nav>
               ) : (

@@ -52,11 +52,6 @@ export interface FaqItem {
   answer: string
 }
 
-export interface FooterLink {
-  label: string
-  href: string
-}
-
 export const welcomeClips: WelcomeClip[] = [
   {
     base: 'welcome-step-1-pick-songs',
@@ -119,7 +114,7 @@ export const sourcesBand = {
 export const heroCopy = {
   heading: 'Chord sheets and setlists made intuitive.',
   body: "Search for a song or paste a chord-sheet link. Change the key, put the songs in order, and send the lyrics to everyone's phone.",
-  primaryLabel: 'Open the app',
+  primaryLabel: 'Open the site',
   secondaryLabel: 'See how it works',
   captionLead: 'Try it: change the key, switch to two columns, change the text size, or tap ',
   captionEmphasis: 'Simplify',
@@ -383,9 +378,3 @@ export const footerCopy = {
   tagline: 'Sets & Sheets · setsandsheets.com',
   analytics: 'We use Google Analytics to understand how this site is used. You can turn it off.',
 }
-
-export const footerLinks: FooterLink[] = [
-  { label: 'Privacy', href: '/privacy' },
-  { label: 'How it works', href: '#journey' },
-  { label: 'Open the app', href: '/' },
-]

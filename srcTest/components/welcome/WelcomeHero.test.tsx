@@ -101,7 +101,7 @@ describe('WelcomeHero', () => {
   it('sizes both hero buttons so they are tall enough to tap', () => {
     render(<WelcomeHero />, { wrapper })
 
-    expect(screen.getByRole('link', { name: /Open the app/ }).className).toContain('ui-button--md')
+    expect(screen.getByRole('link', { name: /Open the site/ }).className).toContain('ui-button--md')
     expect(screen.getByRole('link', { name: 'See how it works' }).className).toContain(
       'ui-button--md',
     )

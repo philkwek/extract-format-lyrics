@@ -177,7 +177,7 @@ describe('App navigation visibility', () => {
     expect(within(nav).getByRole('link', { name: 'Questions' }).getAttribute('href')).toBe(
       '#questions',
     )
-    expect(within(nav).getByRole('link', { name: 'Open the app' }).getAttribute('href')).toBe('/')
+    expect(within(nav).getByRole('link', { name: 'Open the site' }).getAttribute('href')).toBe('/')
     expect(within(nav).queryByRole('link', { name: 'Find a song' })).toBeNull()
     expect(within(nav).queryByRole('button', { name: /Sign in|Account/ })).toBeNull()
     expect(screen.queryByText('Privacy and usage tracking')).toBeNull()
@@ -193,7 +193,7 @@ describe('App navigation visibility', () => {
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
     expect(within(nav).getByRole('link', { name: 'Find a song' })).toBeTruthy()
     expect(within(nav).queryByRole('link', { name: 'Questions' })).toBeNull()
-    expect(within(nav).queryByRole('link', { name: 'Open the app' })).toBeNull()
+    expect(within(nav).queryByRole('link', { name: 'Open the site' })).toBeNull()
   })
 
   it('hides navbar on /lyrics/:shortId route', () => {
