@@ -81,7 +81,7 @@ import {
 import { mergeSectionLyricLineWithPrevious, splitSectionLyricLine } from '../lib/lineSplit'
 import ChordPositionToolbar from '../components/ChordPositionToolbar'
 import type { Song, Section } from '../types/song'
-import { Button, IconButton, LivePill, StatusBanner } from '../components/ui'
+import { Button, ConfirmDialog, IconButton, LivePill, StatusBanner } from '../components/ui'
 import {
   liveDotClasses,
   liveToneButtonClasses,
@@ -197,6 +197,7 @@ export default function SessionPage() {
   } | null>(null)
   const [savingPreview, setSavingPreview] = useState(false)
   const [confirmingUpdate, setConfirmingUpdate] = useState(false)
+  const [confirmingRestore, setConfirmingRestore] = useState(false)
   const [pendingRemove, setPendingRemove] = useState<{ entryId: string; title: string } | null>(
     null,
   )
@@ -1430,13 +1431,15 @@ export default function SessionPage() {
     setPositioningChord(null)
   }
 
-  const handleRestoreOriginal = async () => {
+  const handleRestoreOriginal = () => {
     setPositioningChord(null)
     if (!currentSong || !session) return
-    const confirmed = window.confirm(
-      `Restore "${currentSong.title}" to its original chord sheet? Any custom chord edits or deleted sections will be restored.`,
-    )
-    if (!confirmed) return
+    setConfirmingRestore(true)
+  }
+
+  const confirmRestoreOriginal = async () => {
+    setConfirmingRestore(false)
+    if (!currentSong || !session) return
 
     const cached = await songCache.getSong(currentSong.sourceUrl)
     const orig = cached || originalSongs.get(currentItem?.entryId || currentSong.sourceUrl)
@@ -2448,6 +2451,19 @@ export default function SessionPage() {
       )}
 
       {editGuardDialog}
+      <ConfirmDialog
+        open={confirmingRestore}
+        onClose={() => setConfirmingRestore(false)}
+        title="Restore original chord sheet?"
+        description={
+          currentSong
+            ? `Restore "${currentSong.title}" to its original chord sheet? Any custom chord edits or deleted sections will be restored.`
+            : ''
+        }
+        confirmLabel="Restore original"
+        destructive
+        onConfirm={() => void confirmRestoreOriginal()}
+      />
       <OverlayDialog
         isOpen={confirmingUpdate}
         onClose={() => setConfirmingUpdate(false)}

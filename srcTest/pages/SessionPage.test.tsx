@@ -560,10 +560,11 @@ describe('SessionPage full screen mode', () => {
 
     render(<TestHarness />)
 
-    const select = (await screen.findAllByLabelText('Transpose song'))[0]
+    await screen.findAllByRole('button', { name: 'Transpose song' })
     const simplifyButton = screen.getByRole('button', { name: 'Simplify' })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Transpose song' })[0])
     act(() => {
-      fireEvent.change(select, { target: { value: 'A' } })
+      fireEvent.click(screen.getByRole('option', { name: /^A \(/ }))
       fireEvent.click(simplifyButton)
     })
 
@@ -593,14 +594,13 @@ describe('SessionPage full screen mode', () => {
       await waitFor(() => {
         expect(simplifyApi).toHaveBeenCalledTimes(1)
       })
-      const select = (await screen.findAllByLabelText('Transpose song'))[0]
-      fireEvent.change(select, { target: { value: 'A' } })
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Transpose song' }))[0])
+      fireEvent.click(screen.getByRole('option', { name: /^A \(/ }))
       await waitFor(() => {
         expect(sessionStore.updateSession).toHaveBeenCalledTimes(1)
       })
-      fireEvent.change((await screen.findAllByLabelText('Transpose song'))[0], {
-        target: { value: 'B' },
-      })
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Transpose song' }))[0])
+      fireEvent.click(screen.getByRole('option', { name: /^B \(/ }))
       await waitFor(() => {
         expect(sessionStore.updateSession).toHaveBeenCalledTimes(2)
       })
@@ -918,8 +918,8 @@ describe('SessionPage set links', () => {
 
     renderAt(`/session/${PUBLIC_ID}`)
     await screen.findByText('This is a shared set. Save to keep it on your device.')
-    const select = (await screen.findAllByLabelText('Transpose song'))[0]
-    fireEvent.change(select, { target: { value: 'A' } })
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Transpose song' }))[0])
+    fireEvent.click(screen.getByRole('option', { name: /^A \(/ }))
 
     expect(await screen.findByText('Save to your sets?')).toBeTruthy()
     expect(sessionStore.updateSession).not.toHaveBeenCalled()
@@ -1251,12 +1251,13 @@ describe('SessionPage following a live set', () => {
 
   it('leaves the host key in place when Cancel is chosen', async () => {
     setup()
-    const select = (await screen.findAllByLabelText('Transpose song'))[0] as HTMLSelectElement
-    const hostKey = select.value
-    fireEvent.change(select, { target: { value: 'A' } })
+    const trigger = (await screen.findAllByRole('button', { name: 'Transpose song' }))[0]
+    const hostKey = trigger.textContent
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('option', { name: /^A \(/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect((screen.getAllByLabelText('Transpose song')[0] as HTMLSelectElement).value).toBe(hostKey)
+    expect(screen.getAllByRole('button', { name: 'Transpose song' })[0].textContent).toBe(hostKey)
     expect(sessionStore.updateSession).not.toHaveBeenCalled()
     expect(sessionStore.createSetCopy).not.toHaveBeenCalled()
     expect(controller.flushDeferred).toHaveBeenCalled()
@@ -1931,5 +1932,45 @@ describe('SessionPage document title', () => {
     render(<TestHarness />)
     await screen.findByText('Sunday Set')
     expect(document.title).toBe('Session · Sunday Set')
+  })
+})
+
+describe('SessionPage restore original confirmation', () => {
+  it('opens ConfirmDialog before restoring custom edits', async () => {
+    const editedSession = {
+      id: 'test-session',
+      name: 'Sunday Set',
+      createdAt: 1,
+      songs: [
+        {
+          entryId: 'entry-1',
+          sourceUrl: 'https://pnwchords.com/amazing-grace',
+          title: 'Amazing Grace',
+          artist: 'Demo Artist',
+          customSections: [
+            {
+              label: 'Verse 1',
+              lines: [{ kind: 'lyric' as const, text: 'Edited lyric', chords: [] }],
+            },
+          ],
+        },
+      ],
+    }
+    vi.mocked(sessionStore.getSession).mockResolvedValue(editedSession as never)
+    vi.mocked(sessionStore.updateSession).mockClear()
+
+    render(<TestHarness />)
+    await screen.findByText('Edited lyric')
+
+    fireEvent.click(screen.getByTitle('Restore original chords and sections'))
+    expect(screen.getByRole('dialog', { name: 'Restore original chord sheet?' })).toBeTruthy()
+    expect(sessionStore.updateSession).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore original' }))
+    await waitFor(() => {
+      expect(sessionStore.updateSession).toHaveBeenCalled()
+    })
+    const saved = vi.mocked(sessionStore.updateSession).mock.calls.at(-1)![0]
+    expect(saved.songs[0].customSections).toBeUndefined()
   })
 })

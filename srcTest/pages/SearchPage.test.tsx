@@ -393,4 +393,41 @@ describe('SearchPage import wiring', () => {
     )
     expect(navigate).toHaveBeenCalledWith('/session/new-session')
   })
+
+  it('shows a dismissible inline error banner when adding a song fails', async () => {
+    vi.mocked(searchApiStream).mockResolvedValueOnce({
+      query: 'grace',
+      results: [
+        {
+          site: 'pnwchords',
+          title: 'Amazing Grace',
+          artist: 'Demo Artist',
+          url: 'https://pnwchords.com/amazing-grace',
+        },
+      ],
+      sources: [],
+      partial: false,
+    })
+    vi.mocked(importSources).mockRejectedValueOnce(new Error('Source unavailable'))
+
+    render(
+      <MemoryRouter initialEntries={['/search']}>
+        <SearchPage />
+      </MemoryRouter>,
+    )
+
+    const input = screen.getByPlaceholderText(/Goodness of God, Hallelujah, Holy Forever/)
+    fireEvent.change(input, { target: { value: 'grace' } })
+    fireEvent.submit(input.closest('form')!)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start now' }))
+
+    const banner = await screen.findByRole('alert')
+    expect(banner.textContent).toContain('Could not add song: Source unavailable')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => {
+      expect(screen.queryByText(/Could not add song: Source unavailable/)).toBeNull()
+    })
+  })
 })

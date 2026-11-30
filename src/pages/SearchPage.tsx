@@ -1,7 +1,7 @@
 import { trackEvent, trackSearchTiming, trackSongImport } from '../lib/analytics'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Link2, Search } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Link2, Search } from 'lucide-react'
 import { searchApiStream, type SearchCandidate, type SearchSourceStatus } from '../lib/api'
 import {
   mergeFinalSearchCandidates,
@@ -21,7 +21,7 @@ import PasteUrlForm from '../components/import/PasteUrlForm'
 import SearchForm from '../components/import/SearchForm'
 import SearchResults from '../components/import/SearchResults'
 import SongTray from '../components/import/SongTray'
-import { Button, SegmentedControl, Surface } from '../components/ui'
+import { Button, SegmentedControl, StatusBanner, Surface } from '../components/ui'
 import { useSeo } from '../lib/useSeo'
 import { useSongTray } from '../lib/useSongTray'
 import OfflineNotice from '../components/OfflineNotice'
@@ -57,6 +57,7 @@ export default function SearchPage() {
   const [hasSearched, setHasSearched] = useState(false)
   const [addedUrls, setAddedUrls] = useState<Set<string>>(new Set())
   const [addingUrls, setAddingUrls] = useState<Set<string>>(new Set())
+  const [addError, setAddError] = useState<string | null>(null)
   const searchAbortRef = useRef<AbortController | null>(null)
   const searchGenerationRef = useRef(0)
 
@@ -129,6 +130,7 @@ export default function SearchPage() {
   const handleAddCandidate = async (candidate: SearchCandidate) => {
     if (addedUrls.has(candidate.url) || addingUrls.has(candidate.url)) return
 
+    setAddError(null)
     setAddingUrls((prev) => new Set(prev).add(candidate.url))
 
     try {
@@ -146,7 +148,7 @@ export default function SearchPage() {
       )
     } catch (err) {
       trackSongImport('search', 0, 1)
-      alert(`Could not add song: ${(err as Error).message}`)
+      setAddError(`Could not add song: ${(err as Error).message}`)
     } finally {
       setAddingUrls((prev) => {
         const next = new Set(prev)
@@ -299,6 +301,19 @@ export default function SearchPage() {
           </Surface>
 
           {/* Results (Only shown in search mode) */}
+          {mode === 'search' && addError && (
+            <StatusBanner
+              tone="error"
+              icon={<AlertTriangle size={16} />}
+              actions={
+                <Button size="sm" variant="ghost" onClick={() => setAddError(null)}>
+                  Dismiss
+                </Button>
+              }
+            >
+              {addError}
+            </StatusBanner>
+          )}
           {mode === 'search' && (
             <SearchResults
               results={results}
