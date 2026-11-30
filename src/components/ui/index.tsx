@@ -11,6 +11,7 @@ import { classes } from '../../lib/classes'
 import { reducedMotionTransition, segmentedSpring } from '../../lib/uiMotion'
 import { liveToneClasses, type LiveTone } from './liveTone'
 
+export { default as ConfirmDialog } from './ConfirmDialog'
 export type ButtonVariant =
   'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid' | 'success'
 export type ButtonSize = 'sm' | 'md' | 'icon'
