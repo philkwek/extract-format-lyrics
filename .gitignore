@@ -48,3 +48,7 @@ brag-output*/
 
 # Local Graphify knowledge graph (regenerated on demand)
 graphify-out/
+
+recordings/
+
+.agents/plans
