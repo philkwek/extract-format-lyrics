@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom'
 import HomePage from '../../src/pages/HomePage'
 import * as recentLyricsStore from '../../src/lib/recentLyricsStore'
 import * as sessionStoreModule from '../../src/lib/sessionStore'
+import { songCache } from '../../src/lib/songCache'
+import * as setlistImport from '../../src/lib/setlistImport'
 import { getLiveShare } from '../../src/lib/liveShareSync'
 import { searchApiStream } from '../../src/lib/api'
 
@@ -325,5 +327,104 @@ describe('HomePage song tray', () => {
 
     expect(screen.getAllByRole('button', { name: 'Limit reached' })).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: 'Added' })).toHaveLength(6)
+  })
+})
+
+describe('HomePage native dialog replacements', () => {
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
+
+  it('renames a set using the modal dialog instead of window.prompt', async () => {
+    const stored = { createdAt: 0, songs: [], id: 's1', name: 'Sunday Set' }
+    vi.spyOn(sessionStoreModule.sessionStore, 'getAllSessions').mockResolvedValue([stored] as never)
+    const renameSpy = vi.spyOn(sessionStoreModule.sessionStore, 'renameSession').mockResolvedValue()
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(await screen.findByLabelText('Rename set'))
+    expect(screen.getByRole('dialog', { name: 'Rename set' })).toBeTruthy()
+
+    const nameInput = screen.getByLabelText('Set name') as HTMLInputElement
+    expect(nameInput.value).toBe('Sunday Set')
+
+    fireEvent.change(nameInput, { target: { value: 'Evening Worship' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(renameSpy).toHaveBeenCalledWith('s1', 'Evening Worship')
+    })
+  })
+
+  it('opens ConfirmDialog before clearing cached data', async () => {
+    const stored = { createdAt: 0, songs: [], id: 's1', name: 'Sunday Set' }
+    vi.spyOn(sessionStoreModule.sessionStore, 'getAllSessions').mockResolvedValue([stored] as never)
+    const clearSpy = vi.spyOn(songCache, 'clearAll').mockResolvedValue()
+    const delSpy = vi.spyOn(sessionStoreModule.sessionStore, 'deleteSession').mockResolvedValue()
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear library' }))
+    expect(screen.getByRole('dialog', { name: 'Clear cache?' })).toBeTruthy()
+    expect(clearSpy).not.toHaveBeenCalled()
+
+    const dialog = screen.getByRole('dialog', { name: 'Clear cache?' })
+    const confirmBtn = Array.from(dialog.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Clear cache',
+    )!
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() => {
+      expect(clearSpy).toHaveBeenCalledTimes(1)
+      expect(delSpy).toHaveBeenCalledWith('s1')
+    })
+  })
+
+  it('shows an inline dismissible error banner when setlist creation fails', async () => {
+    vi.spyOn(sessionStoreModule.sessionStore, 'getAllSessions').mockResolvedValue([])
+    vi.mocked(searchApiStream).mockResolvedValue({
+      query: 'grace',
+      results: [
+        {
+          site: 'pnwchords',
+          title: 'Amazing Grace',
+          artist: 'Demo Artist',
+          url: 'https://pnwchords.com/amazing-grace',
+        },
+      ],
+      sources: [],
+      partial: false,
+    })
+    vi.spyOn(setlistImport, 'importSources').mockRejectedValue(new Error('Network timeout'))
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+
+    const input = screen.getByPlaceholderText(/e\.g\. Goodness/)
+    fireEvent.change(input, { target: { value: 'grace' } })
+    fireEvent.submit(input.closest('form')!)
+
+    const startBtn = await screen.findByRole('button', { name: 'Start now' })
+    fireEvent.click(startBtn)
+
+    const alertBanner = await screen.findByRole('alert')
+    expect(alertBanner.textContent).toContain('Could not create setlist: Network timeout')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => {
+      expect(screen.queryByText(/Could not create setlist: Network timeout/)).toBeNull()
+    })
   })
 })

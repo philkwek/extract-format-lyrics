@@ -44,7 +44,14 @@ import SongTray from '../components/import/SongTray'
 import HomeNotice from '../components/HomeNotice'
 import LiveShareChip from '../components/share/LiveShareChip'
 import ChangeToast, { type ChangeNote } from '../components/share/ChangeToast'
-import { Button, IconButton, LivePill, SegmentedControl, StatusBanner } from '../components/ui'
+import {
+  Button,
+  ConfirmDialog,
+  IconButton,
+  LivePill,
+  SegmentedControl,
+  StatusBanner,
+} from '../components/ui'
 import OverlayDialog from '../components/ui/OverlayDialog'
 import { useSeo } from '../lib/useSeo'
 import { songCount } from '../lib/plural'
@@ -90,6 +97,11 @@ export default function HomePage() {
   const [currentTime] = useState(() => Date.now())
   const [sharingSession, setSharingSession] = useState<Session | null>(null)
   const [deletingSession, setDeletingSession] = useState<Session | null>(null)
+  const [renamingSession, setRenamingSession] = useState<Session | null>(null)
+  const [renameValue, setRenameValue] = useState('')
+  const renameInputRef = useRef<HTMLInputElement | null>(null)
+  const [confirmingClearLibrary, setConfirmingClearLibrary] = useState(false)
+  const [createSetError, setCreateSetError] = useState<string | null>(null)
   const [showRecentlyDeleted, setShowRecentlyDeleted] = useState(false)
   const [prevSignedIn, setPrevSignedIn] = useState(syncState.signedIn)
   if (prevSignedIn !== syncState.signedIn) {
@@ -147,17 +159,29 @@ export default function HomePage() {
     setRecentLyrics(updated)
   }
 
-  const handleClearLibrary = async () => {
-    if (window.confirm('Clear all cached songs, sessions, and recent lyrics?')) {
-      await songCache.clearAll()
-      const all = await sessionStore.getAllSessions()
-      for (const s of all) {
-        await sessionStore.deleteSession(s.id)
-      }
-      setSessions([])
-      await clearRecentSharedLyrics()
-      setRecentLyrics([])
+  useEffect(() => {
+    if (!renamingSession) return
+    const frame = window.requestAnimationFrame(() => {
+      renameInputRef.current?.focus()
+      renameInputRef.current?.select()
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [renamingSession])
+
+  const handleClearLibrary = () => {
+    setConfirmingClearLibrary(true)
+  }
+
+  const confirmClearLibrary = async () => {
+    setConfirmingClearLibrary(false)
+    await songCache.clearAll()
+    const all = await sessionStore.getAllSessions()
+    for (const s of all) {
+      await sessionStore.deleteSession(s.id)
     }
+    setSessions([])
+    await clearRecentSharedLyrics()
+    setRecentLyrics([])
   }
 
   const handleExtract = async () => {
@@ -255,6 +279,7 @@ export default function HomePage() {
 
   const handleCreateFromSearch = async (candidate: SearchCandidate) => {
     if (creatingFromUrl) return
+    setCreateSetError(null)
     setCreatingFromUrl(candidate.url)
 
     try {
@@ -267,9 +292,20 @@ export default function HomePage() {
       setCreatingFromUrl(null)
     } catch (err) {
       trackSongImport('search', 0, 1)
-      alert(`Could not create setlist: ${(err as Error).message}`)
+      setCreateSetError(`Could not create setlist: ${(err as Error).message}`)
       setCreatingFromUrl(null)
     }
+  }
+
+  const handleRenameSubmit = async () => {
+    if (!renamingSession) return
+    const trimmed = renameValue.trim()
+    if (!trimmed) return
+    const targetId = renamingSession.id
+    setRenamingSession(null)
+    await sessionStore.renameSession(targetId, trimmed)
+    const updated = await sessionStore.getAllSessions()
+    setSessions(updated)
   }
 
   const handleCreateFromTray = async () => {
@@ -336,6 +372,19 @@ export default function HomePage() {
                   placeholder="e.g. Goodness of God, Way Maker, Phil Wickham, Bethel..."
                   className="[&_.ui-field]:bg-[var(--ui-surface-flat)]!"
                 />
+                {createSetError && (
+                  <StatusBanner
+                    tone="error"
+                    icon={<AlertTriangle size={16} />}
+                    actions={
+                      <Button size="sm" variant="ghost" onClick={() => setCreateSetError(null)}>
+                        Dismiss
+                      </Button>
+                    }
+                  >
+                    {createSetError}
+                  </StatusBanner>
+                )}
                 <SearchResults
                   results={searchResults}
                   isSearching={isSearching}
@@ -550,14 +599,10 @@ export default function HomePage() {
                     <IconButton
                       label="Rename set"
                       variant="ghost"
-                      onClick={async (e) => {
+                      onClick={(e) => {
                         e.stopPropagation()
-                        const newName = window.prompt('Rename set:', session.name)
-                        if (newName && newName.trim()) {
-                          await sessionStore.renameSession(session.id, newName.trim())
-                          const updated = await sessionStore.getAllSessions()
-                          setSessions(updated)
-                        }
+                        setRenamingSession(session)
+                        setRenameValue(session.name)
                       }}
                     >
                       <Pencil size={15} />
@@ -691,6 +736,58 @@ export default function HomePage() {
             : `"${deletingSession?.name}" will be deleted. You can undo for 5 seconds.`}
         </p>
       </OverlayDialog>
+
+      <OverlayDialog
+        isOpen={renamingSession !== null}
+        onClose={() => setRenamingSession(null)}
+        title="Rename set"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRenamingSession(null)}>
+              Close
+            </Button>
+            <Button
+              type="submit"
+              form="rename-set-form"
+              variant="primary"
+              disabled={!renameValue.trim()}
+            >
+              Save
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="rename-set-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void handleRenameSubmit()
+          }}
+        >
+          <label htmlFor="rename-set-input" className="sr-only">
+            Set name
+          </label>
+          <input
+            ref={renameInputRef}
+            id="rename-set-input"
+            type="text"
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            className="ui-field w-full"
+          />
+        </form>
+      </OverlayDialog>
+
+      <ConfirmDialog
+        open={confirmingClearLibrary}
+        onClose={() => setConfirmingClearLibrary(false)}
+        title="Clear cache?"
+        description="Clear all cached songs, sessions, and recent lyrics?"
+        confirmLabel="Clear cache"
+        destructive
+        onConfirm={() => void confirmClearLibrary()}
+      />
 
       <RecentlyDeletedDialog
         isOpen={showRecentlyDeleted && syncState.signedIn}
