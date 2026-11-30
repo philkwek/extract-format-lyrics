@@ -174,20 +174,25 @@ export default function PadControls({
               ]}
             />
             {padKeyMode === 'custom' && onSelectCustomPadKey && (
-              <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
-                <span className="text-[11px] font-medium text-[var(--ui-text-muted)]">Key</span>
-                <select
-                  aria-label="Custom pad key"
-                  value={resolvedCustomKey}
-                  onChange={(e) => onSelectCustomPadKey(e.target.value as PadKey)}
-                  className="ui-field ui-field--sm h-7 cursor-pointer font-mono font-bold"
-                >
-                  {PAD_KEYS.map((k) => (
-                    <option key={k} value={k}>
+              <div role="group" aria-label="Custom pad key" className="grid grid-cols-4 gap-1 pt-0.5">
+                {PAD_KEYS.map((k) => {
+                  const isActive = k === resolvedCustomKey
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => onSelectCustomPadKey(k)}
+                      className={`inline-flex h-7 cursor-pointer items-center justify-center rounded-md font-mono text-xs font-bold transition-[background-color,color,transform] duration-100 ease-out active:scale-[0.95] pointer-coarse:min-h-11 ${
+                        isActive
+                          ? 'text-ui-on-accent bg-[var(--ui-accent)] shadow-2xs'
+                          : 'bg-[var(--ui-surface-muted)] text-[var(--ui-text)] hover:bg-[color-mix(in_srgb,var(--ui-accent)_12%,var(--ui-surface-muted))]'
+                      }`}
+                    >
                       {k}
-                    </option>
-                  ))}
-                </select>
+                    </button>
+                  )
+                })}
               </div>
             )}
           </motion.div>
