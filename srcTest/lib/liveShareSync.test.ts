@@ -270,6 +270,8 @@ describe('liveShareSync', () => {
 describe('stopLiveShare', () => {
   const memory = new Map<string, unknown>()
   beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
     memory.clear()
     memory.set('live:s1', { sessionId: 's1', publicId: 'p'.repeat(22), secret: 'k' })
     setSetLinkIdentityStoreForTesting({
@@ -281,6 +283,7 @@ describe('stopLiveShare', () => {
     vi.mocked(trackEvent).mockClear()
   })
   afterEach(() => {
+    vi.useRealTimers()
     resetSetLinkIdentityStore()
     vi.unstubAllGlobals()
   })
