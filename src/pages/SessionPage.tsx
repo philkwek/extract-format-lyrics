@@ -129,6 +129,7 @@ interface SongRemoval {
 
 interface SectionRemoval {
   kind: 'section'
+  id: number
   entryId?: string
   index: number
   label: string
@@ -199,6 +200,7 @@ export default function SessionPage() {
   )
   const [pendingSectionDelete, setPendingSectionDelete] = useState<{
     index: number
+    section: Section
     label: string
     repeatCount: number
   } | null>(null)
@@ -223,6 +225,7 @@ export default function SessionPage() {
   useWakeLock(hasSession)
   const [songsData, setSongsData] = useState<Map<string, Song>>(new Map())
   const songsDataRef = useRef<Map<string, Song>>(new Map())
+  const nextRemovalIdRef = useRef(0)
   const [originalSongs, setOriginalSongs] = useState<Map<string, Song>>(new Map())
   const [loadedSessionId, setLoadedSessionId] = useState<string | null>(null)
   const [reloadingSong, setReloadingSong] = useState(false)
@@ -279,10 +282,12 @@ export default function SessionPage() {
       const updatedSong: Song = payload.isSimplified
         ? { ...latestSong, simplifiedSections: sections, simplifiedFlow: flow }
         : { ...latestSong, sections, flow }
+      const nextSongs = new Map(songsDataRef.current).set(payload.songKey, updatedSong)
+      songsDataRef.current = nextSongs
+      setSongsData(nextSongs)
       await updateSongItem(payload.entryId, (item) =>
         withSections(item, sections, flow, payload.isSimplified),
       )
-      setSongsData((prev) => new Map(prev).set(payload.songKey, updatedSong))
       setRemovalError(null)
     },
     [updateSongItem],
@@ -697,7 +702,7 @@ export default function SessionPage() {
   const undoKey = pendingRemoval
     ? pendingRemoval.kind === 'song'
       ? pendingRemoval.entryId
-      : `${pendingRemoval.entryId ?? ''}-${pendingRemoval.index}`
+      : `${pendingRemoval.entryId ?? ''}-${pendingRemoval.index}-${pendingRemoval.id}`
     : undefined
 
   const dismissUndoToast = useCallback(() => undefined, [])
@@ -1138,25 +1143,36 @@ export default function SessionPage() {
 
   const requestDeleteSection = (sectionIndex: number) => {
     const targetSection = activeSections[sectionIndex]
-    const baseIndex = targetSection ? baseSections.indexOf(targetSection) : -1
-    const index = baseIndex >= 0 ? baseIndex : sectionIndex
+    if (!targetSection) return
+    const baseIndex = baseSections.indexOf(targetSection)
+    const index = baseIndex >= 0 ? baseIndex : toBaseSectionIndex(sectionIndex)
     setPendingSectionDelete({
       index,
-      label: targetSection?.label || `Section ${sectionIndex + 1}`,
+      section: targetSection,
+      label: targetSection.label || `Section ${sectionIndex + 1}`,
       repeatCount: baseFlow.filter((entry) => entry === index).length,
     })
   }
 
   const confirmDeleteSection = () => {
     if (!pendingSectionDelete || !currentItem || !currentSong) return
+    const resolvedIndex = baseSections.indexOf(pendingSectionDelete.section)
+    const currentBaseIndex = resolvedIndex >= 0 ? resolvedIndex : pendingSectionDelete.index
+    // Starting a new removal flushes any pending one first, shifting later indices down by 1.
+    const nextIndex =
+      subtractedSection && currentBaseIndex > subtractedSection.index
+        ? currentBaseIndex - 1
+        : currentBaseIndex
+    nextRemovalIdRef.current += 1
     const payload: SectionRemoval = {
       kind: 'section',
+      id: nextRemovalIdRef.current,
       entryId: currentItem.entryId,
-      index: pendingSectionDelete.index,
+      index: nextIndex,
       label: pendingSectionDelete.label,
       isSimplified,
-      sections: baseSections,
-      flow: baseFlow,
+      sections: subtractedSection ? activeSections : baseSections,
+      flow: subtractedSection ? activeFlow : baseFlow,
       song: currentSong,
       songKey: currentItem.entryId || currentItem.url,
     }

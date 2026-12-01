@@ -1760,6 +1760,70 @@ describe('SessionPage undoable removals', () => {
     expect(sections[1].lines[0]).toMatchObject({ chords: [] })
   })
 
+  it('removes the intended second section when deleted during the undo window of an earlier section', async () => {
+    vi.mocked(songCache.getSong).mockResolvedValue(sectionSong as never)
+    vi.mocked(sessionStore.updateSession).mockClear()
+    render(<TestHarness />)
+    fireEvent.click((await screen.findAllByTitle('Delete Verse 1'))[0])
+    await screen.findByRole('heading', { name: 'Remove this section?' })
+
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await act(async () => {})
+
+    expect(screen.queryByRole('heading', { name: 'Verse 1' })).toBeNull()
+    expect(screen.getAllByRole('heading', { name: 'Chorus' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: 'Verse 2' })).toBeTruthy()
+
+    // Immediately delete Chorus while Verse 1 is still in its 5-second undo window
+    fireEvent.click(screen.getAllByTitle('Delete Chorus')[0])
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'Remove this section?' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await act(async () => {})
+
+    // Verse 2 must remain visible, not Chorus
+    expect(screen.queryAllByRole('heading', { name: 'Chorus' })).toHaveLength(0)
+    expect(screen.getByRole('heading', { name: 'Verse 2' })).toBeTruthy()
+
+    await act(async () => {
+      vi.advanceTimersByTime(5000)
+    })
+
+    const saved = vi.mocked(sessionStore.updateSession).mock.calls.at(-1)![0]
+    expect(saved.songs[0].customSections?.map((s) => s.label)).toEqual(['Verse 2'])
+    expect(saved.songs[0].customFlow).toEqual([0])
+  })
+
+  it('removes the intended second section if the first removal commits while the confirmation modal is open', async () => {
+    vi.mocked(songCache.getSong).mockResolvedValue(sectionSong as never)
+    vi.mocked(sessionStore.updateSession).mockClear()
+    render(<TestHarness />)
+    fireEvent.click((await screen.findAllByTitle('Delete Verse 1'))[0])
+    await screen.findByRole('heading', { name: 'Remove this section?' })
+
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await act(async () => {})
+
+    // Open delete confirmation for Chorus while Verse 1 is pending, then let Verse 1 commit
+    fireEvent.click(screen.getAllByTitle('Delete Chorus')[0])
+    await act(async () => {})
+    await act(async () => {
+      vi.advanceTimersByTime(5000)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await act(async () => {})
+    await act(async () => {
+      vi.advanceTimersByTime(5000)
+    })
+
+    const saved = vi.mocked(sessionStore.updateSession).mock.calls.at(-1)![0]
+    expect(saved.songs[0].customSections?.map((s) => s.label)).toEqual(['Verse 2'])
+    expect(saved.songs[0].customFlow).toEqual([0])
+  })
+
   it('disables tab dragging while a song removal is pending undo', async () => {
     const threeSongs = {
       ...twoSongs,
