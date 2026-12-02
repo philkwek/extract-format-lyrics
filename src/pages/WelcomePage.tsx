@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import Closing from '../components/welcome/Closing'
 import Faq from '../components/welcome/Faq'
 import Journey from '../components/welcome/Journey'
@@ -7,6 +8,7 @@ import WelcomeFooter from '../components/welcome/WelcomeFooter'
 import WelcomeHero from '../components/welcome/WelcomeHero'
 import { WelcomePadProvider } from '../components/welcome/WelcomePadContext'
 import { useSeo } from '../lib/useSeo'
+import { markWelcomeSeen } from '../lib/welcomeSeen'
 import './welcome/welcome.css'
 
 export default function WelcomePage() {
@@ -16,6 +18,10 @@ export default function WelcomePage() {
       'Find a chord sheet, play it in the right key, put your songs in order and send the lyrics to everyone’s phone. Free, no account needed.',
     path: '/welcome',
   })
+
+  useEffect(() => {
+    markWelcomeSeen()
+  }, [])
 
   return (
     <WelcomePadProvider>

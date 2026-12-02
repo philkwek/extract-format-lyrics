@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, NavLink, Route, Routes, useLocation, useMatch } from 'react-router-dom'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useMatch } from 'react-router-dom'
 import { BookOpen, Search } from 'lucide-react'
 import HomePage from './pages/HomePage'
 import SearchPage from './pages/SearchPage'
@@ -24,6 +24,7 @@ import OfflineNotice from './components/OfflineNotice'
 import { ChromeVisibilityContext } from './lib/chromeVisibility'
 import { useAppUpdate } from './lib/useAppUpdate'
 import { useOnlineStatus } from './lib/useOnlineStatus'
+import { hasSeenWelcome } from './lib/welcomeSeen'
 
 const PresenterPage = lazy(() => import('./pages/PresenterPage'))
 const PresenterOutputPage = lazy(() => import('./pages/PresenterOutputPage'))
@@ -33,6 +34,10 @@ const welcomeNavLinks = [
   { label: 'How it works', href: '#journey' },
   { label: 'Questions', href: '#questions' },
 ]
+
+function HomeRoute() {
+  return hasSeenWelcome() ? <HomePage /> : <Navigate to="/welcome" replace />
+}
 
 export function AppShell() {
   const location = useLocation()
@@ -140,7 +145,7 @@ export function AppShell() {
         >
           <AppErrorBoundary key={location.pathname}>
             <Routes>
-              <Route path="/" element={<HomePage />} />
+              <Route path="/" element={<HomeRoute />} />
               <Route path="/session/:sessionId" element={<SessionPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route

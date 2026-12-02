@@ -4,6 +4,7 @@ import { render, screen, cleanup, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { AppShell } from '../src/App'
+import { markWelcomeSeen } from '../src/lib/welcomeSeen'
 
 const mockState = vi.hoisted(() => ({ throwOnSession: false }))
 const syncStateMock = vi.hoisted(() => ({
@@ -116,7 +117,49 @@ vi.mock('../src/pages/WelcomePage', () => ({
 }))
 
 describe('App navigation visibility', () => {
+  it('redirects first-time visitors from / to /welcome', async () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Welcome Page Content')).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
+    expect(within(nav).getByRole('link', { name: 'Open the site' })).toBeTruthy()
+  })
+
+  it('keeps returning visitors on / when welcome has been seen', () => {
+    markWelcomeSeen()
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText('Home Page Content')).toBeTruthy()
+  })
+
+  it('does not redirect first-time visitors on shared or deep routes', () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/search']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Search Page Content')).toBeTruthy()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={['/s/demo-set']}>
+        <AppShell />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Share Import Page Content')).toBeTruthy()
+  })
+
   it('renders navbar on home and search routes', () => {
+    markWelcomeSeen()
     const { unmount } = render(
       <MemoryRouter initialEntries={['/']}>
         <AppShell />
@@ -137,6 +180,7 @@ describe('App navigation visibility', () => {
   })
 
   it('hides the site name on phones but keeps the logo link named', () => {
+    markWelcomeSeen()
     render(
       <MemoryRouter initialEntries={['/']}>
         <AppShell />
@@ -151,6 +195,7 @@ describe('App navigation visibility', () => {
   })
 
   it('links the navbar to the welcome page', () => {
+    markWelcomeSeen()
     render(
       <MemoryRouter initialEntries={['/']}>
         <AppShell />
@@ -197,6 +242,7 @@ describe('App navigation visibility', () => {
   })
 
   it('leaves the welcome-only links out of the navbar on other pages', () => {
+    markWelcomeSeen()
     render(
       <MemoryRouter initialEntries={['/']}>
         <AppShell />
@@ -263,6 +309,7 @@ describe('App navigation visibility', () => {
 
 describe('Account entry', () => {
   it('shows the sign in button and dialog', async () => {
+    markWelcomeSeen()
     render(
       <MemoryRouter initialEntries={['/']}>
         <AppShell />
