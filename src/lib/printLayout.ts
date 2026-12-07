@@ -2,15 +2,15 @@ import type { Line, Section } from '../types/song'
 import { wrapLyricLine } from './lyricWrap'
 
 /**
- * A4 at 96dpi, with 12mm top/bottom and 14mm left/right padding. After the
- * running header and footer, a page holds roughly this much music.
+ * A4 at 96dpi, with compact 10mm margins. After the running header and footer,
+ * a page holds roughly this much music.
  * Keep these in sync with `.print-page` in `src/index.css`.
  */
 export const PRINT_PAGE_WIDTH_PX = 794
 export const PRINT_PAGE_HEIGHT_PX = 1123
-export const PRINT_CONTENT_WIDTH_PX = 688
+export const PRINT_CONTENT_WIDTH_PX = 718
 export const PRINT_COLUMN_GAP_PX = 32
-export const PRINT_CONTENT_HEIGHT_PX = 958
+export const PRINT_CONTENT_HEIGHT_PX = 973
 
 /** Smallest readable size on paper (9pt). */
 export const PRINT_MIN_FONT_SIZE_PX = 12

@@ -32,12 +32,12 @@ describe('selectPrintLayout', () => {
     const choice = selectPrintLayout({ sections: songSections(2, 10) })
 
     expect(choice.columns).toBe(1)
-    expect(choice.fontSizePx).toBe(15)
+    expect(choice.fontSizePx).toBe(16)
     expect(choice.fitsOnePage).toBe(true)
   })
 
   it('defaults to two columns when they fill the page', () => {
-    const choice = selectPrintLayout({ sections: songSections(2, 13) })
+    const choice = selectPrintLayout({ sections: songSections(3, 8) })
 
     expect(choice.columns).toBe(2)
     expect(choice.fontSizePx).toBe(18)
@@ -48,7 +48,7 @@ describe('selectPrintLayout', () => {
     const choice = selectPrintLayout({ sections: songSections(4, 10) })
 
     expect(choice.columns).toBe(2)
-    expect(choice.fontSizePx).toBe(15)
+    expect(choice.fontSizePx).toBe(16)
     expect(choice.fitsOnePage).toBe(true)
   })
 
@@ -63,7 +63,7 @@ describe('selectPrintLayout', () => {
     const withTitle = selectPrintLayout({ sections: songSections(1, 10), titleHeightPx: 500 })
 
     expect(withoutTitle.fontSizePx).toBe(18)
-    expect(withTitle.fontSizePx).toBe(15)
+    expect(withTitle.fontSizePx).toBe(16)
   })
 
   it('accounts for wrapped lyric lines', () => {
@@ -94,8 +94,8 @@ describe('selectPrintLayout', () => {
 
 describe('printColumnWidthCh', () => {
   it('gives two columns roughly half the cells of one', () => {
-    expect(printColumnWidthCh(16, 1)).toBe(70)
-    expect(printColumnWidthCh(16, 2)).toBe(33)
+    expect(printColumnWidthCh(16, 1)).toBe(73)
+    expect(printColumnWidthCh(16, 2)).toBe(34)
   })
 
   it('fits fewer characters as the font grows', () => {

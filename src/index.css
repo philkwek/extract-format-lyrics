@@ -696,7 +696,7 @@ html.dark body {
   box-sizing: border-box;
   width: 210mm;
   height: 297mm;
-  padding: 12mm 14mm;
+  padding: 10mm;
   background: #ffffff;
   color: #171717;
   box-shadow: 0 18px 40px rgba(20, 20, 20, 0.16);
