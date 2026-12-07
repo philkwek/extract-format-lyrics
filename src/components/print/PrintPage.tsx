@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 interface PrintPageProps {
   pageNumber: number
   pageCount: number
+  bodyKind?: 'cover' | 'song'
   headerLeft?: ReactNode
   headerRight?: ReactNode
   footerLeft?: ReactNode
@@ -12,6 +13,7 @@ interface PrintPageProps {
 export default function PrintPage({
   pageNumber,
   pageCount,
+  bodyKind = 'song',
   headerLeft,
   headerRight,
   footerLeft,
@@ -23,7 +25,7 @@ export default function PrintPage({
         <span>{headerLeft}</span>
         <span>{headerRight}</span>
       </header>
-      <div className="print-page__body" data-print-body>
+      <div className="print-page__body" data-print-body={bodyKind}>
         {children}
       </div>
       <footer className="print-page__footer">

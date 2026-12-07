@@ -16,6 +16,7 @@ import { TITLE_BLOCK_ESTIMATE_PX } from '../lib/songLayout'
 import { useFontsReady } from '../lib/useFontsReady'
 import { useSeo } from '../lib/useSeo'
 import { scrapeApi } from '../lib/api'
+import { MAX_URLS_PER_REQUEST } from '../../functions/src/urls'
 import { sourceLabel } from '../lib/searchResults'
 import PrintToolbar from '../components/print/PrintToolbar'
 import PrintPage from '../components/print/PrintPage'
@@ -176,15 +177,16 @@ export default function PrintSetPage() {
   )
 
   const missing = entries.filter((entry) => !entry.sections)
-  const reloadable = missing
-    .map((entry) => entry.item.url)
-    .filter((url) => /^https?:\/\//i.test(url))
+  const reloadable = Array.from(
+    new Set(missing.map((entry) => entry.item.url).filter((url) => /^https?:\/\//i.test(url))),
+  )
 
-  // Guards the estimate: if a measured page overflows, tighten the page budget
-  // and lay out again. Only ever shrinks, and stops at 86%, so it cannot loop.
+  // Guards the estimate: if a measured song page overflows, tighten the page
+  // budget and lay out again. Only ever shrinks, and stops at 86%, so it
+  // cannot loop.
   useLayoutEffect(() => {
     if (pages.length === 0 || density <= 0.86) return
-    const bodies = pagesRef.current?.querySelectorAll<HTMLElement>('[data-print-body]')
+    const bodies = pagesRef.current?.querySelectorAll<HTMLElement>('[data-print-body="song"]')
     if (!bodies || bodies.length === 0) return
     const overflows = Array.from(bodies).some((body) => body.scrollHeight > body.clientHeight + 1)
     if (overflows) {
@@ -195,19 +197,26 @@ export default function PrintSetPage() {
   const handleReload = async () => {
     if (!session || reloadable.length === 0) return
     setReloading(true)
+    let savedAny = false
     try {
-      const result = await scrapeApi(reloadable)
-      await Promise.all(
-        result.results.map(async (item) => {
-          if (item.status === 'ok' && item.song) {
-            await songCache.saveSong(item.song, item.url)
-          }
-        }),
-      )
-      await load(session)
+      for (let offset = 0; offset < reloadable.length; offset += MAX_URLS_PER_REQUEST) {
+        const chunk = reloadable.slice(offset, offset + MAX_URLS_PER_REQUEST)
+        const result = await scrapeApi(chunk)
+        await Promise.all(
+          result.results.map(async (item) => {
+            if (item.status === 'ok' && item.song) {
+              await songCache.saveSong(item.song, item.url)
+              savedAny = true
+            }
+          }),
+        )
+      }
     } catch {
-      // The notice stays accurate; a failed reload changes nothing.
+      // The notice stays accurate; a failed reload keeps whatever was saved.
     } finally {
+      if (savedAny) {
+        await load(session)
+      }
       setReloading(false)
     }
   }
@@ -260,6 +269,7 @@ export default function PrintSetPage() {
                   key={index}
                   pageNumber={index + 1}
                   pageCount={pages.length}
+                  bodyKind={page.kind}
                   headerLeft={index === 0 ? undefined : session.name}
                   headerRight={
                     page.kind === 'song'

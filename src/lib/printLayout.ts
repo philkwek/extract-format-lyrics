@@ -56,7 +56,11 @@ export function estimatePrintSectionHeight(
 
 function estimatePrintLineHeight(line: Line, fontSizePx: number, widthCh: number): number {
   if (line.kind === 'tab') return 12 * 1.5 + 2
-  if (line.kind === 'chords-only') return fontSizePx * 1.5 + 4
+  if (line.kind === 'chords-only') {
+    const text = line.chords.join('   ')
+    const rows = Math.max(1, Math.ceil(text.length / Math.max(1, widthCh)))
+    return rows * fontSizePx * 1.5 + 4
+  }
   if (!line.text.trim() && line.chords.length === 0) return 12
 
   const rows = wrapLyricLine(line, widthCh).length
@@ -122,8 +126,6 @@ export const PRINT_TWO_COLUMN_MIN_FILL = 0.7
 export interface PrintLayoutChoice {
   fontSizePx: number
   columns: 1 | 2
-  /** False when the song needs more than one page even at the smallest size. */
-  fitsOnePage: boolean
 }
 
 interface SelectPrintLayoutOptions {
@@ -158,7 +160,7 @@ export function selectPrintLayout({
   titleHeightPx = 0,
 }: SelectPrintLayoutOptions): PrintLayoutChoice {
   if (sections.length === 0) {
-    return { fontSizePx: maxFontSizePx, columns: 2, fitsOnePage: true }
+    return { fontSizePx: maxFontSizePx, columns: 2 }
   }
 
   const bestOneColumn = (): FitCandidate | null => {
@@ -169,6 +171,14 @@ export function selectPrintLayout({
       if (heightPx <= contentHeightPx) return { fontSizePx, heightPx }
     }
     return null
+  }
+
+  const oneColumn = bestOneColumn()
+
+  // One section in two columns leaves the second column empty.
+  if (sections.length < 2) {
+    if (oneColumn) return { fontSizePx: oneColumn.fontSizePx, columns: 1 }
+    return { fontSizePx: minFontSizePx, columns: 2 }
   }
 
   const bestTwoColumn = (): FitCandidate | null => {
@@ -182,17 +192,6 @@ export function selectPrintLayout({
   }
 
   const twoColumns = bestTwoColumn()
-  const oneColumn = bestOneColumn()
-
-  // One section in two columns leaves the second column empty.
-  if (sections.length < 2) {
-    if (oneColumn) return { fontSizePx: oneColumn.fontSizePx, columns: 1, fitsOnePage: true }
-    return {
-      fontSizePx: twoColumns?.fontSizePx ?? minFontSizePx,
-      columns: 2,
-      fitsOnePage: false,
-    }
-  }
 
   if (
     twoColumns &&
@@ -200,14 +199,14 @@ export function selectPrintLayout({
     twoColumns.heightPx < contentHeightPx * PRINT_TWO_COLUMN_MIN_FILL &&
     oneColumn.heightPx > twoColumns.heightPx
   ) {
-    return { fontSizePx: oneColumn.fontSizePx, columns: 1, fitsOnePage: true }
+    return { fontSizePx: oneColumn.fontSizePx, columns: 1 }
   }
 
   if (twoColumns) {
-    return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
+    return { fontSizePx: twoColumns.fontSizePx, columns: 2 }
   }
 
-  return { fontSizePx: minFontSizePx, columns: 2, fitsOnePage: false }
+  return { fontSizePx: minFontSizePx, columns: 2 }
 }
 
 /**
@@ -218,15 +217,17 @@ export function paginateTwoColumns(
   heights: number[],
   pageHeightPx: number = PRINT_CONTENT_HEIGHT_PX,
   sectionGapPx: number = PRINT_SECTION_GAP_PX,
+  firstPageHeightPx: number = pageHeightPx,
 ): number[][] {
   const pages: number[][] = []
   let start = 0
 
   while (start < heights.length) {
+    const budget = pages.length === 0 ? firstPageHeightPx : pageHeightPx
     let bestEnd = start + 1
     let end = start + 1
     while (end <= heights.length) {
-      if (tallestColumnHeight(heights.slice(start, end), sectionGapPx) <= pageHeightPx) {
+      if (tallestColumnHeight(heights.slice(start, end), sectionGapPx) <= budget) {
         bestEnd = end
         end += 1
       } else {
@@ -325,14 +326,15 @@ export function buildSongPages({
     titleHeightPx,
   })
   const widthCh = printColumnWidthCh(choice.fontSizePx, choice.columns, charWidthAt16Px)
-  const fitted = splitOversizedSections(sections, choice.fontSizePx, contentHeightPx, widthCh)
+  const firstPageHeightPx = Math.max(1, contentHeightPx - titleHeightPx)
+  const fitted = splitOversizedSections(sections, choice.fontSizePx, firstPageHeightPx, widthCh)
 
   if (choice.columns === 1) {
     return [{ fontSizePx: choice.fontSizePx, columns: 1, columnsData: [fitted] }]
   }
 
   const heights = sectionHeights(fitted, choice.fontSizePx, widthCh)
-  const pages = paginateTwoColumns(heights, contentHeightPx, sectionGapPx)
+  const pages = paginateTwoColumns(heights, contentHeightPx, sectionGapPx, firstPageHeightPx)
 
   return pages.map((indices) => ({
     fontSizePx: choice.fontSizePx,

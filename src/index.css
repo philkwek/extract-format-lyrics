@@ -812,7 +812,8 @@ html.dark body {
 .print-line--chords {
   padding: 2px 0;
   font-weight: 700;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
   color: #255283;
 }
 
@@ -935,6 +936,38 @@ html.dark body {
   padding-left: 18px;
   font-size: 11px;
   color: #57534e;
+}
+
+.print-cover__list--compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+  margin-top: 20px;
+}
+
+.print-cover__list--compact .print-cover__item {
+  padding: 5px 0;
+  border-top: none;
+  border-bottom: 1px solid #e7e5e4;
+}
+
+.print-cover__list--compact .print-cover__title {
+  font-size: 12px;
+}
+
+.print-cover__list--compact .print-cover__artist {
+  font-size: 10px;
+}
+
+.print-cover__missing--compact {
+  margin-top: 16px;
+  padding: 10px 12px;
+}
+
+.print-cover__missing--compact ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px 14px;
 }
 
 @page {

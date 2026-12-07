@@ -22,6 +22,7 @@ function createdLabel(createdAt: number): string {
 
 export default function PrintCover({ name, createdAt, entries }: PrintCoverProps) {
   const missing = entries.filter((entry) => entry.missing)
+  const compact = entries.length > 14
 
   return (
     <div className="print-cover">
@@ -30,11 +31,15 @@ export default function PrintCover({ name, createdAt, entries }: PrintCoverProps
       {entries.length === 0 ? (
         <p className="print-cover__empty">This set has no songs yet.</p>
       ) : (
-        <ol className="print-cover__list">
+        <ol className={`print-cover__list${compact ? ' print-cover__list--compact' : ''}`}>
           {entries.map((entry, index) => (
             <li
               key={index}
-              className={`print-cover__item${entry.missing ? 'print-cover__item--missing' : ''}`}
+              className={
+                entry.missing
+                  ? 'print-cover__item print-cover__item--missing'
+                  : 'print-cover__item'
+              }
             >
               <span className="print-cover__number">{index + 1}</span>
               <span className="print-cover__song">
@@ -48,7 +53,11 @@ export default function PrintCover({ name, createdAt, entries }: PrintCoverProps
       )}
 
       {missing.length > 0 && (
-        <section className="print-cover__missing">
+        <section
+          className={`print-cover__missing${
+            compact || missing.length > 6 ? ' print-cover__missing--compact' : ''
+          }`}
+        >
           <h2>Not in this PDF</h2>
           <p>These songs are not saved on this device, so their pages are missing.</p>
           <ul>

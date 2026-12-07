@@ -26,33 +26,31 @@ describe('selectPrintLayout', () => {
     expect(selectPrintLayout({ sections: songSections(1, 5) })).toEqual({
       fontSizePx: 18,
       columns: 1,
-      fitsOnePage: true,
     })
   })
 
   it('uses one column when two columns leave the page half empty', () => {
     const choice = selectPrintLayout({ sections: songSections(2, 10) })
 
-    expect(choice).toEqual({ fontSizePx: 16, columns: 1, fitsOnePage: true })
+    expect(choice).toEqual({ fontSizePx: 16, columns: 1 })
   })
 
   it('uses the largest size that keeps the song on one page', () => {
     const choice = selectPrintLayout({ sections: songSections(4, 10) })
 
-    expect(choice).toEqual({ fontSizePx: 16, columns: 2, fitsOnePage: true })
+    expect(choice).toEqual({ fontSizePx: 16, columns: 2 })
   })
 
-  it('falls back to the smallest size and reports a spill', () => {
+  it('falls back to the smallest size when a song spills past one page', () => {
     const choice = selectPrintLayout({ sections: songSections(12, 10) })
 
-    expect(choice).toEqual({ fontSizePx: 12, columns: 2, fitsOnePage: false })
+    expect(choice).toEqual({ fontSizePx: 12, columns: 2 })
   })
 
   it('counts the title block against the page', () => {
     const choice = selectPrintLayout({ sections: songSections(1, 10), titleHeightPx: 500 })
 
     expect(choice.fontSizePx).toBe(16)
-    expect(choice.fitsOnePage).toBe(true)
   })
 
   it('accounts for wrapped lyric lines', () => {
@@ -72,11 +70,23 @@ describe('selectPrintLayout', () => {
     expect(wide).toBeGreaterThan(estimatePrintSectionHeight(short[0], 16, 70))
   })
 
+  it('accounts for wrapped chords-only lines', () => {
+    const chordsOnly: Section = {
+      type: 'Intro',
+      label: 'Intro',
+      lines: [{ kind: 'chords-only', chords: ['G', 'D/F#', 'Em7', 'Cadd9', 'G/B', 'Am7', 'D'] }],
+    }
+
+    const narrow = estimatePrintSectionHeight(chordsOnly, 16, 20)
+    const wide = estimatePrintSectionHeight(chordsOnly, 16, 60)
+
+    expect(narrow).toBeGreaterThan(wide)
+  })
+
   it('handles a song with no sections', () => {
     expect(selectPrintLayout({ sections: [] })).toEqual({
       fontSizePx: 18,
       columns: 2,
-      fitsOnePage: true,
     })
   })
 })
@@ -190,5 +200,28 @@ describe('buildSongPages', () => {
 
     expect(pages.length).toBeGreaterThan(1)
     expect(rendered.flatMap((section) => section.lines)).toHaveLength(200)
+  })
+
+  it('reserves titleHeightPx on page 1 of a multi-page song while page 2 uses full height', () => {
+    const sections = songSections(6, 15)
+    const contentHeightPx = 973
+    const titleHeightPx = 200
+    const pages = buildSongPages({ sections, contentHeightPx, titleHeightPx })
+
+    expect(pages.length).toBeGreaterThan(1)
+
+    const columnHeight = (col: Section[], fontSizePx: number, widthCh: number) =>
+      col.reduce((sum, sec) => sum + estimatePrintSectionHeight(sec, fontSizePx, widthCh), 0) +
+      Math.max(0, col.length - 1) * 24
+
+    const p0 = pages[0]
+    const w0 = printColumnWidthCh(p0.fontSizePx, p0.columns)
+    const p0Tallest = Math.max(...p0.columnsData.map((c) => columnHeight(c, p0.fontSizePx, w0)))
+    expect(p0Tallest + titleHeightPx).toBeLessThanOrEqual(contentHeightPx)
+
+    const p1 = pages[1]
+    const w1 = printColumnWidthCh(p1.fontSizePx, p1.columns)
+    const p1Tallest = Math.max(...p1.columnsData.map((c) => columnHeight(c, p1.fontSizePx, w1)))
+    expect(p1Tallest).toBeLessThanOrEqual(contentHeightPx)
   })
 })
