@@ -28,11 +28,19 @@ describe('selectPrintLayout', () => {
     expect(choice).toEqual({ fontSizePx: 18, columns: 1, fitsOnePage: true })
   })
 
-  it('shrinks the font before splitting into columns', () => {
+  it('uses one column when two would leave the page half empty', () => {
     const choice = selectPrintLayout({ sections: songSections(2, 10) })
 
     expect(choice.columns).toBe(1)
     expect(choice.fontSizePx).toBe(15)
+    expect(choice.fitsOnePage).toBe(true)
+  })
+
+  it('defaults to two columns when they fill the page', () => {
+    const choice = selectPrintLayout({ sections: songSections(2, 13) })
+
+    expect(choice.columns).toBe(2)
+    expect(choice.fontSizePx).toBe(18)
     expect(choice.fitsOnePage).toBe(true)
   })
 

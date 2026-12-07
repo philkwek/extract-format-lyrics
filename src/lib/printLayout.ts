@@ -117,9 +117,21 @@ interface SelectPrintLayoutOptions {
 }
 
 /**
- * Picks the largest readable size that fits one page, preferring one column.
- * Two columns are only considered when the song cannot fit one column at the
- * smallest size, so paper stays easy to follow.
+ * Two columns are the default, but only while they fill most of the page. A
+ * short song split in two leaves a white band under both columns; one column
+ * uses the same width to run further down the paper.
+ */
+export const PRINT_TWO_COLUMN_MIN_FILL = 0.7
+
+interface FitCandidate {
+  fontSizePx: number
+  /** Height of the whole block, including the title. */
+  heightPx: number
+}
+
+/**
+ * Picks two columns by default. One column is used when two columns leave more
+ * than a third of the page empty and one column would use that space better.
  */
 export function selectPrintLayout({
   sections,
@@ -134,25 +146,48 @@ export function selectPrintLayout({
     return { fontSizePx: maxFontSizePx, columns: 1, fitsOnePage: true }
   }
 
-  for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
-    const widthCh = printColumnWidthCh(fontSizePx, 1, charWidthAt16Px)
-    const heights = sectionHeights(sections, fontSizePx, widthCh)
-    if (sumWithGaps(heights, sectionGapPx) + titleHeightPx <= contentHeightPx) {
-      return { fontSizePx, columns: 1, fitsOnePage: true }
+  const bestOneColumn = (): FitCandidate | null => {
+    for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
+      const widthCh = printColumnWidthCh(fontSizePx, 1, charWidthAt16Px)
+      const heightPx =
+        sumWithGaps(sectionHeights(sections, fontSizePx, widthCh), sectionGapPx) + titleHeightPx
+      if (heightPx <= contentHeightPx) return { fontSizePx, heightPx }
     }
+    return null
   }
 
-  for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
-    const widthCh = printColumnWidthCh(fontSizePx, 2, charWidthAt16Px)
-    const heights = sectionHeights(sections, fontSizePx, widthCh)
-    const columns = splitColumnsByHeight(sections, heights, sectionGapPx)
-    const tallest = Math.max(
-      sumWithGaps(heights.slice(0, columns[0].length), sectionGapPx),
-      sumWithGaps(heights.slice(columns[0].length), sectionGapPx),
-    )
-    if (tallest + titleHeightPx <= contentHeightPx) {
-      return { fontSizePx, columns: 2, fitsOnePage: true }
+  const bestTwoColumn = (): FitCandidate | null => {
+    // A single section cannot fill two columns; the second would be empty.
+    if (sections.length < 2) return null
+
+    for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
+      const widthCh = printColumnWidthCh(fontSizePx, 2, charWidthAt16Px)
+      const heights = sectionHeights(sections, fontSizePx, widthCh)
+      const [left] = splitColumnsByHeight(sections, heights, sectionGapPx)
+      const tallest = Math.max(
+        sumWithGaps(heights.slice(0, left.length), sectionGapPx),
+        sumWithGaps(heights.slice(left.length), sectionGapPx),
+      )
+      const heightPx = tallest + titleHeightPx
+      if (heightPx <= contentHeightPx) return { fontSizePx, heightPx }
     }
+    return null
+  }
+
+  const twoColumns = bestTwoColumn()
+  const oneColumn = bestOneColumn()
+
+  if (twoColumns && twoColumns.heightPx >= contentHeightPx * PRINT_TWO_COLUMN_MIN_FILL) {
+    return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
+  }
+  if (twoColumns && (!oneColumn || oneColumn.heightPx <= twoColumns.heightPx)) {
+    return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
+  }
+  if (oneColumn) {
+    return { fontSizePx: oneColumn.fontSizePx, columns: 1, fitsOnePage: true }
+  }
+  if (twoColumns) {
+    return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
   }
 
   return { fontSizePx: minFontSizePx, columns: 1, fitsOnePage: false }
