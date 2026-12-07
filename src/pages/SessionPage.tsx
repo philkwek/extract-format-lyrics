@@ -15,6 +15,7 @@ import {
   Monitor,
   Pencil,
   Plus,
+  Printer,
   Radio,
   RefreshCw,
   Share2,
@@ -56,6 +57,7 @@ import SongSheet from '../components/SongSheet'
 import SongSwipe from '../components/SongSwipe'
 import SheetPage from '../components/SheetPage'
 import { getSheetSections } from '../lib/sheetSections'
+import { applyItemSections } from '../lib/sessionSongs'
 import DisplayControls from '../components/DisplayControls'
 import PadControls from '../components/PadControls'
 import TransposeSelector from '../components/TransposeSelector'
@@ -369,23 +371,7 @@ export default function SessionPage() {
       const loaded = await songCache.getSong(item.url)
       if (loaded) {
         origMap.set(item.entryId || item.url, loaded)
-        let songToUse = loaded
-        if (item.customSections) {
-          songToUse = {
-            ...songToUse,
-            sections: item.customSections,
-            flow: item.customFlow ?? identityFlow(item.customSections.length),
-          }
-        }
-        if (item.customSimplifiedSections && songToUse.simplifiedSections) {
-          songToUse = {
-            ...songToUse,
-            simplifiedSections: item.customSimplifiedSections,
-            simplifiedFlow:
-              item.customSimplifiedFlow ?? identityFlow(item.customSimplifiedSections.length),
-          }
-        }
-        map.set(item.entryId || item.url, songToUse)
+        map.set(item.entryId || item.url, applyItemSections(loaded, item))
       }
     }
     setSongsData(map)
@@ -1999,19 +1985,28 @@ export default function SessionPage() {
                 >
                   Share set/lyrics
                 </Button>
+                <IconButton
+                  label="Print set"
+                  variant="secondary"
+                  className="ui-button--icon-sm"
+                  onClick={() => navigate(`${sessionPath(session)}/print`)}
+                  disabled={session.songs.length === 0}
+                  title={session.songs.length === 0 ? 'Add a song first' : 'Print set'}
+                >
+                  <Printer size={14} />
+                </IconButton>
               </>
             )}
-            <Button
-              size="sm"
+            <IconButton
+              label="Go full screen"
               variant="secondary"
-              icon={<Maximize2 size={14} />}
+              className="ui-button--icon-sm"
               onClick={(event) => handleEnterFullScreen(event.currentTarget)}
               title="Fill the window with this chord sheet"
-              aria-label="Go full screen"
               data-fullscreen-trigger
             >
-              <span className="hidden sm:inline">Go full screen</span>
-            </Button>
+              <Maximize2 size={14} />
+            </IconButton>
           </div>
         </div>
       )}

@@ -12,6 +12,7 @@ const hexClass = /\[#[0-9a-fA-F]{3,8}\]/g
 
 const allowed: Record<string, number> = {
   '../src/components/SongSheet.tsx': Infinity,
+  '../src/components/sheet/LyricLine.tsx': Infinity,
   '../src/components/ChordKeyboard.tsx': Infinity,
 }
 

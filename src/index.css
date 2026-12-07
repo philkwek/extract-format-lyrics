@@ -236,6 +236,8 @@ html.dark body {
 .ui-button--sm { min-height: 2rem; padding: 0.4rem 0.7rem; }
 .ui-button--md { min-height: 2.65rem; padding: 0.65rem 0.95rem; }
 .ui-button--icon { width: 2.65rem; height: 2.65rem; padding: 0; }
+/* Icon-only action that keeps the height of a small toolbar button. */
+.ui-button--icon-sm { width: 2rem; height: 2rem; padding: 0; }
 .ui-button--primary { background: var(--ui-accent); color: var(--ui-on-accent); box-shadow: 0 4px 14px color-mix(in srgb, var(--ui-accent) 24%, transparent); }
 .ui-button--primary:hover:not(:disabled) { background: var(--ui-accent-strong); }
 .ui-button--secondary { background: var(--ui-surface-raised); color: var(--ui-text); border-color: var(--ui-border); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
@@ -562,6 +564,7 @@ html.dark body {
 @media (pointer: coarse) {
   .ui-button--sm { min-height: 2.75rem; }
   .ui-button--icon { width: 2.75rem; height: 2.75rem; }
+  .ui-button--icon-sm { width: 2.75rem; height: 2.75rem; }
   .ui-segmented__item { min-height: 2.75rem; }
   .ui-segmented--compact { height: 2.75rem; }
   .ui-segmented--compact .ui-segmented__item {
@@ -610,4 +613,424 @@ html.dark body {
   @supports not selector(::-webkit-scrollbar) {
     .ui-scrollbar-thin { scrollbar-color: var(--ui-text) transparent; }
   }
+}
+
+/* ---- Printed set ---------------------------------------------------------
+   The paper is a light surface of its own, so a dark app still prints white.
+   Geometry here must stay in sync with src/lib/printLayout.ts. */
+
+.print-char-probe {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  line-height: 1;
+  white-space: pre;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.print-preview {
+  min-height: 100dvh;
+  background: var(--ui-canvas);
+  color: var(--ui-text);
+}
+
+.print-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-canvas) 86%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
+
+.print-preview__notice {
+  max-width: 46rem;
+  margin: 0.75rem auto 0;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.75rem;
+  background: var(--ui-surface-raised);
+  font-size: 0.8125rem;
+  color: var(--ui-text-muted);
+}
+
+.print-preview__status {
+  margin: 3rem auto;
+  text-align: center;
+  color: var(--ui-text-muted);
+}
+
+.print-preview__scroller {
+  padding: 24px 0 64px;
+}
+
+.print-preview__stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.print-document {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 210mm;
+  margin-left: -105mm;
+  transform-origin: top center;
+}
+
+.print-page {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  padding: 10mm;
+  background: #ffffff;
+  color: #171717;
+  box-shadow: 0 18px 40px rgba(20, 20, 20, 0.16);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.print-page__header,
+.print-page__footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: #78716c;
+}
+
+.print-page__header {
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e7e5e4;
+}
+
+.print-page__footer {
+  padding-top: 8px;
+  border-top: 1px solid #e7e5e4;
+}
+
+.print-page__body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 0;
+  overflow: hidden;
+}
+
+.print-song {
+  font-family: var(--font-mono);
+  line-height: 1;
+  color: #262626;
+}
+
+.print-song__title-block {
+  margin-bottom: 16px;
+  font-family: var(--font-display);
+}
+
+.print-song__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #171717;
+}
+
+.print-song__meta {
+  margin: 2px 0 0;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 1.4;
+  color: #57534e;
+}
+
+.print-song__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 32px;
+  align-items: start;
+}
+
+.print-song__columns--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.print-song__column {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.print-section__label {
+  margin: 0 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #d6d3d1;
+  font-size: 1em;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #262626;
+}
+
+.print-section__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.print-line--lyric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.print-line--blank {
+  height: 12px;
+}
+
+.print-line--chords {
+  padding: 2px 0;
+  font-weight: 700;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: #255283;
+}
+
+.print-line--tab {
+  padding: 1px 0;
+  overflow: hidden;
+  font-size: 0.75em;
+  line-height: 1.5;
+  white-space: pre;
+  color: #57534e;
+}
+
+.print-chord {
+  color: #255283;
+}
+
+.print-lyric {
+  color: #262626;
+}
+
+.print-cover {
+  font-family: var(--font-sans);
+}
+
+.print-cover__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #171717;
+}
+
+.print-cover__date {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #57534e;
+}
+
+.print-cover__list {
+  display: flex;
+  flex-direction: column;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.print-cover__item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid #e7e5e4;
+}
+
+.print-cover__item:last-child {
+  border-bottom: 1px solid #e7e5e4;
+}
+
+.print-cover__number {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #a8a29e;
+}
+
+.print-cover__song {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.print-cover__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #171717;
+}
+
+.print-cover__artist {
+  font-size: 11px;
+  color: #78716c;
+}
+
+.print-cover__meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: right;
+  color: #57534e;
+}
+
+.print-cover__item--missing .print-cover__title {
+  color: #a8a29e;
+  text-decoration: line-through;
+}
+
+.print-cover__missing {
+  margin-top: 28px;
+  padding: 14px 16px;
+  border: 1px solid #e7e5e4;
+  border-radius: 8px;
+  background: #fafaf9;
+}
+
+.print-cover__missing h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.print-cover__missing p {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  color: #57534e;
+}
+
+.print-cover__missing ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 11px;
+  color: #57534e;
+}
+
+.print-cover__list--compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+  margin-top: 20px;
+}
+
+.print-cover__list--compact .print-cover__item {
+  padding: 5px 0;
+  border-top: none;
+  border-bottom: 1px solid #e7e5e4;
+}
+
+.print-cover__list--compact .print-cover__title {
+  font-size: 12px;
+}
+
+.print-cover__list--compact .print-cover__artist {
+  font-size: 10px;
+}
+
+.print-cover__missing--compact {
+  margin-top: 16px;
+  padding: 10px 12px;
+}
+
+.print-cover__missing--compact ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px 14px;
+}
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+  }
+
+  [data-app-header],
+  [data-app-footer],
+  .no-print {
+    display: none !important;
+  }
+
+  .print-preview {
+    min-height: 0;
+    background: #ffffff;
+  }
+
+  .print-preview__scroller {
+    padding: 0;
+  }
+
+  .print-preview__stage {
+    height: auto !important;
+    overflow: visible;
+  }
+
+  .print-document {
+    position: static;
+    width: auto;
+    margin: 0;
+    gap: 0;
+    transform: none !important;
+  }
+
+  .print-page {
+    width: 210mm;
+    height: 297mm;
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .print-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+.print-cover__empty {
+  margin: 28px 0 0;
+  font-size: 13px;
+  color: #57534e;
 }
