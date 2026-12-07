@@ -1,9 +1,18 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useMatch } from 'react-router-dom'
+import {
+  BrowserRouter,
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useMatch,
+} from 'react-router-dom'
 import { BookOpen, Search } from 'lucide-react'
 import HomePage from './pages/HomePage'
 import SearchPage from './pages/SearchPage'
 import SessionPage from './pages/SessionPage'
+import PrintSetPage from './pages/PrintSetPage'
 import ShareImportPage from './pages/ShareImportPage'
 import LiveFollowPage from './pages/LiveFollowPage'
 import LyricsViewerPage from './pages/LyricsViewerPage'
@@ -58,6 +67,7 @@ export function AppShell() {
   }, [])
   const isLyricsView = location.pathname.startsWith('/lyrics/')
   const isSessionView = location.pathname.startsWith('/session/')
+  const isPrintView = /^\/session\/[^/]+\/print$/.test(location.pathname)
   const isPresentView = location.pathname.startsWith('/present/')
   const isWelcomeView = Boolean(useMatch('/welcome'))
   const isSharedLinkView = /^\/(s|live|lyrics)\//.test(location.pathname)
@@ -65,7 +75,7 @@ export function AppShell() {
   return (
     <ChromeVisibilityContext.Provider value={{ hidden: chromeHidden, setHidden: setChromeHidden }}>
       <div className="app-canvas text-ui-text flex min-h-screen flex-col">
-        {!isLyricsView && !isPresentView && !chromeHidden && (
+        {!isLyricsView && !isPresentView && !isPrintView && !chromeHidden && (
           <header
             data-app-header
             className="bg-ui-canvas/78 sticky top-0 z-30 border-b border-black/5 py-2.5 backdrop-blur-xl backdrop-saturate-150 dark:border-white/7"
@@ -136,7 +146,7 @@ export function AppShell() {
         )}
         <main
           className={
-            chromeHidden || isPresentView || isWelcomeView
+            chromeHidden || isPresentView || isWelcomeView || isPrintView
               ? 'w-full max-w-none flex-1 p-0'
               : `mx-auto w-[96%] max-w-[92rem] flex-1 pb-10 ${
                   isLyricsView ? 'pt-2 sm:pt-3' : isSessionView ? 'pt-2.5' : 'pt-4 sm:pt-5'
@@ -146,6 +156,7 @@ export function AppShell() {
           <AppErrorBoundary key={location.pathname}>
             <Routes>
               <Route path="/" element={<HomeRoute />} />
+              <Route path="/session/:sessionId/print" element={<PrintSetPage />} />
               <Route path="/session/:sessionId" element={<SessionPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route
@@ -181,8 +192,11 @@ export function AppShell() {
             </Routes>
           </AppErrorBoundary>
         </main>
-        {!chromeHidden && !isPresentView && !isWelcomeView && (
-          <footer className="mx-auto w-full max-w-[92rem] px-[2%] pb-4 text-center text-xs text-[var(--ui-text-muted)]">
+        {!chromeHidden && !isPresentView && !isWelcomeView && !isPrintView && (
+          <footer
+            data-app-footer
+            className="mx-auto w-full max-w-[92rem] px-[2%] pb-4 text-center text-xs text-[var(--ui-text-muted)]"
+          >
             <NavLink to="/privacy" className="underline">
               Privacy and usage tracking
             </NavLink>
@@ -194,8 +208,12 @@ export function AppShell() {
             )}
           </footer>
         )}
-        <UpdateBanner open={updateAvailable} onReload={reload} onDismiss={dismiss} />
-        {!isLyricsView && !isPresentView && !isWelcomeView && <LinkLocalSetsDialog />}
+        {!isPrintView && (
+          <UpdateBanner open={updateAvailable} onReload={reload} onDismiss={dismiss} />
+        )}
+        {!isLyricsView && !isPresentView && !isWelcomeView && !isPrintView && (
+          <LinkLocalSetsDialog />
+        )}
       </div>
     </ChromeVisibilityContext.Provider>
   )

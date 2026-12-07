@@ -15,6 +15,7 @@ import {
   Monitor,
   Pencil,
   Plus,
+  Printer,
   Radio,
   RefreshCw,
   Share2,
@@ -1984,19 +1985,28 @@ export default function SessionPage() {
                 >
                   Share set/lyrics
                 </Button>
+                <IconButton
+                  label="Print set"
+                  variant="secondary"
+                  className="ui-button--icon-sm"
+                  onClick={() => navigate(`${sessionPath(session)}/print`)}
+                  disabled={session.songs.length === 0}
+                  title={session.songs.length === 0 ? 'Add a song first' : 'Print set'}
+                >
+                  <Printer size={14} />
+                </IconButton>
               </>
             )}
-            <Button
-              size="sm"
+            <IconButton
+              label="Go full screen"
               variant="secondary"
-              icon={<Maximize2 size={14} />}
+              className="ui-button--icon-sm"
               onClick={(event) => handleEnterFullScreen(event.currentTarget)}
               title="Fill the window with this chord sheet"
-              aria-label="Go full screen"
               data-fullscreen-trigger
             >
-              <span className="hidden sm:inline">Go full screen</span>
-            </Button>
+              <Maximize2 size={14} />
+            </IconButton>
           </div>
         </div>
       )}
