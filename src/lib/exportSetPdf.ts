@@ -201,7 +201,7 @@ function canEncodeChar(font: PDFFont, ch: string): boolean {
   }
   const hit = cache.get(ch)
   if (hit !== undefined) return hit
-  let ok = false
+  let ok: boolean
   try {
     font.encodeText(ch)
     ok = true
