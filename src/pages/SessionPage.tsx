@@ -2043,7 +2043,7 @@ export default function SessionPage() {
         )}
         <div
           ref={tabListRef}
-          className={`no-scrollbar relative flex overflow-x-auto ${
+          className={`ui-scrollbar-thin relative flex overflow-x-auto ${
             isFullScreen
               ? `min-w-0 flex-1 space-x-1.5 ${isPhonePortrait ? 'col-start-1 row-start-1' : isPhoneLandscape ? 'py-1' : 'py-1.5'}`
               : '-m-[3px] min-w-0 flex-1 items-center gap-2 p-[3px]'
