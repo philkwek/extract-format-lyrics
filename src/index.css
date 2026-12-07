@@ -1003,6 +1003,8 @@ html.dark body {
 
   .print-document {
     position: static;
+    /* WebKit misplaces later page content when the page stack is a flex column. */
+    display: block;
     width: auto;
     margin: 0;
     gap: 0;
