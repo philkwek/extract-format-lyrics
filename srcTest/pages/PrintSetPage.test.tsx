@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import PrintSetPage from '../../src/pages/PrintSetPage'
 import type { Session } from '../../src/lib/sessionStore'
@@ -71,6 +71,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  delete (document as { fonts?: unknown }).fonts
 })
 
 describe('PrintSetPage', () => {
@@ -204,6 +205,40 @@ describe('PrintSetPage', () => {
     const print = await screen.findByRole('button', { name: 'Print' })
     fireEvent.click(print)
     expect(window.print).toHaveBeenCalledOnce()
+  })
+
+  it('measures the print width only after the mono webfont has loaded', async () => {
+    getSession.mockResolvedValue(session([{ url: 'https://example.com/a' }]))
+    getSong.mockResolvedValue(song('a', 'Opening song'))
+
+    let resolveLoad: () => void = () => {}
+    const load = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLoad = resolve
+        }),
+    )
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { ready: Promise.resolve(), load },
+    })
+
+    const { container } = renderPage()
+
+    // The toolbar appears once the set has loaded, whether or not pages exist yet.
+    expect(await screen.findByRole('button', { name: 'Print' })).toBeTruthy()
+    expect(load).toHaveBeenCalledWith(expect.stringContaining('16px'))
+    // A fallback face would make every lyric line wrap at the wrong width.
+    expect(container.querySelector('.print-page')).toBeNull()
+    expect(screen.getByText('Preparing pages…')).toBeTruthy()
+
+    await act(async () => {
+      resolveLoad()
+    })
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.print-page').length).toBeGreaterThan(0)
+    })
   })
 
   it('explains an empty set and disables printing', async () => {

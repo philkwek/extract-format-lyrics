@@ -123,11 +123,30 @@ export default function PrintSetPage() {
 
   // One hidden probe gives the mono advance width; every size scales from it.
   // It only exists once the real page is on screen, so `loading` is an input.
+  // The webfont has to be applied before measuring: while it loads, WebKit
+  // answers with the wider fallback face and every lyric line wraps early.
   useLayoutEffect(() => {
-    if (!fontsReady || !probeRef.current) return
-    const measured = probeRef.current.getBoundingClientRect().width / 10
-    setCharWidthAt16Px(measured > 0 ? measured : 9.6)
-  }, [fontsReady, session, loading])
+    const probe = probeRef.current
+    if (!probe) return
+    let cancelled = false
+
+    const measure = () => {
+      if (cancelled) return
+      const measured = probe.getBoundingClientRect().width / 10
+      setCharWidthAt16Px(measured > 0 ? measured : 9.6)
+    }
+
+    if (!document.fonts) {
+      measure()
+      return
+    }
+
+    const family = getComputedStyle(probe).fontFamily || 'monospace'
+    void document.fonts.load(`16px ${family}`).then(measure, measure)
+    return () => {
+      cancelled = true
+    }
+  }, [session, loading])
 
   useEffect(() => {
     const update = () => setScale(Math.min(1, (window.innerWidth - 32) / PRINT_PAGE_WIDTH_PX))
