@@ -56,6 +56,7 @@ import SongSheet from '../components/SongSheet'
 import SongSwipe from '../components/SongSwipe'
 import SheetPage from '../components/SheetPage'
 import { getSheetSections } from '../lib/sheetSections'
+import { applyItemSections } from '../lib/sessionSongs'
 import DisplayControls from '../components/DisplayControls'
 import PadControls from '../components/PadControls'
 import TransposeSelector from '../components/TransposeSelector'
@@ -369,23 +370,7 @@ export default function SessionPage() {
       const loaded = await songCache.getSong(item.url)
       if (loaded) {
         origMap.set(item.entryId || item.url, loaded)
-        let songToUse = loaded
-        if (item.customSections) {
-          songToUse = {
-            ...songToUse,
-            sections: item.customSections,
-            flow: item.customFlow ?? identityFlow(item.customSections.length),
-          }
-        }
-        if (item.customSimplifiedSections && songToUse.simplifiedSections) {
-          songToUse = {
-            ...songToUse,
-            simplifiedSections: item.customSimplifiedSections,
-            simplifiedFlow:
-              item.customSimplifiedFlow ?? identityFlow(item.customSimplifiedSections.length),
-          }
-        }
-        map.set(item.entryId || item.url, songToUse)
+        map.set(item.entryId || item.url, applyItemSections(loaded, item))
       }
     }
     setSongsData(map)
