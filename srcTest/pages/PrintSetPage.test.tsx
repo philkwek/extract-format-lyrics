@@ -9,6 +9,17 @@ import type { Song } from '../../src/types/song'
 const getSession = vi.hoisted(() => vi.fn())
 const getSong = vi.hoisted(() => vi.fn())
 const saveSong = vi.hoisted(() => vi.fn())
+const buildSetPdf = vi.hoisted(() => vi.fn())
+const deliverPdf = vi.hoisted(() => vi.fn())
+const preloadPdfFonts = vi.hoisted(() => vi.fn())
+
+vi.mock('../../src/lib/exportSetPdf', () => ({
+  buildSetPdf,
+  deliverPdf,
+  preloadPdfFonts,
+  sanitizePdfFilename: (name: string) => `${name.trim() || 'set'}.pdf`,
+}))
+
 const scrapeApi = vi.hoisted(() => vi.fn())
 
 vi.mock('../../src/lib/sessionStore', async (importOriginal) => {
@@ -52,9 +63,9 @@ const session = (songs: Session['songs']): Session => ({
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/session/set-1/print']}>
+    <MemoryRouter initialEntries={['/session/set-1/pdf']}>
       <Routes>
-        <Route path="/session/:sessionId/print" element={<PrintSetPage />} />
+        <Route path="/session/:sessionId/pdf" element={<PrintSetPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -65,7 +76,9 @@ beforeEach(() => {
   getSong.mockReset()
   saveSong.mockReset()
   scrapeApi.mockReset()
-  vi.spyOn(window, 'print').mockImplementation(() => {})
+  buildSetPdf.mockReset().mockResolvedValue(new Uint8Array([1, 2, 3]))
+  deliverPdf.mockReset().mockResolvedValue(undefined)
+  preloadPdfFonts.mockReset().mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -196,15 +209,51 @@ describe('PrintSetPage', () => {
     expect(scrapeApi.mock.calls[1][0]).toHaveLength(5)
   })
 
-  it('prints from the toolbar', async () => {
+  it('exports a PDF from the toolbar', async () => {
     getSession.mockResolvedValue(session([{ url: 'https://example.com/a' }]))
     getSong.mockResolvedValue(song('a', 'Opening song'))
 
     renderPage()
 
-    const print = await screen.findByRole('button', { name: 'Print' })
-    fireEvent.click(print)
-    expect(window.print).toHaveBeenCalledOnce()
+    const download = await screen.findByRole('button', { name: 'Download PDF' })
+    fireEvent.click(download)
+
+    await waitFor(() => {
+      expect(buildSetPdf).toHaveBeenCalledOnce()
+      expect(deliverPdf).toHaveBeenCalledWith(
+        new Uint8Array([1, 2, 3]),
+        'Sunday set.pdf',
+        'Sunday set',
+      )
+    })
+  })
+
+  it('shows a loading state while creating the PDF and handles errors', async () => {
+    getSession.mockResolvedValue(session([{ url: 'https://example.com/a' }]))
+    getSong.mockResolvedValue(song('a', 'Opening song'))
+
+    let rejectPdf: (err: Error) => void = () => {}
+    buildSetPdf.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectPdf = reject
+        }),
+    )
+
+    renderPage()
+
+    const download = await screen.findByRole('button', { name: 'Download PDF' })
+    fireEvent.click(download)
+
+    const creating = await screen.findByRole('button', { name: 'Creating PDF…' })
+    expect((creating as HTMLButtonElement).disabled).toBe(true)
+
+    await act(async () => {
+      rejectPdf(new Error('boom'))
+    })
+
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.getByText('Could not create the PDF. Please try again.')).toBeTruthy()
   })
 
   it('measures the print width only after the mono webfont has loaded', async () => {
@@ -226,7 +275,7 @@ describe('PrintSetPage', () => {
     const { container } = renderPage()
 
     // The toolbar appears once the set has loaded, whether or not pages exist yet.
-    expect(await screen.findByRole('button', { name: 'Print' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Download PDF' })).toBeTruthy()
     expect(load).toHaveBeenCalledWith(expect.stringContaining('16px'))
     // A fallback face would make every lyric line wrap at the wrong width.
     expect(container.querySelector('.print-page')).toBeNull()
@@ -241,22 +290,24 @@ describe('PrintSetPage', () => {
     })
   })
 
-  it('explains an empty set and disables printing', async () => {
+  it('explains an empty set and disables PDF download', async () => {
     getSession.mockResolvedValue(session([]))
 
     renderPage()
 
     expect(await screen.findByText('This set has no songs yet.')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Print' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: 'Download PDF' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
   })
 
   it('returns home when the set is not on this device', async () => {
     getSession.mockResolvedValue(null)
 
     render(
-      <MemoryRouter initialEntries={['/session/missing/print']}>
+      <MemoryRouter initialEntries={['/session/missing/pdf']}>
         <Routes>
-          <Route path="/session/:sessionId/print" element={<PrintSetPage />} />
+          <Route path="/session/:sessionId/pdf" element={<PrintSetPage />} />
           <Route path="/" element={<p>Home</p>} />
         </Routes>
       </MemoryRouter>,

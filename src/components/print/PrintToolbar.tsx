@@ -1,4 +1,4 @@
-import { ArrowLeft, Loader2, Printer, RefreshCw } from 'lucide-react'
+import { ArrowLeft, FileDown, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '../ui'
 
 interface PrintToolbarProps {
@@ -6,10 +6,11 @@ interface PrintToolbarProps {
   missingCount: number
   canReload: boolean
   reloading: boolean
-  printDisabled: boolean
+  exporting: boolean
+  exportDisabled: boolean
   onReload: () => void
   onClose: () => void
-  onPrint: () => void
+  onExport: () => void
 }
 
 export default function PrintToolbar({
@@ -17,13 +18,14 @@ export default function PrintToolbar({
   missingCount,
   canReload,
   reloading,
-  printDisabled,
+  exporting,
+  exportDisabled,
   onReload,
   onClose,
-  onPrint,
+  onExport,
 }: PrintToolbarProps) {
   return (
-    <div className="print-toolbar no-print">
+    <div className="print-toolbar">
       <Button variant="ghost" size="sm" icon={<ArrowLeft size={15} />} onClick={onClose}>
         Close
       </Button>
@@ -31,7 +33,7 @@ export default function PrintToolbar({
       <div className="min-w-0 flex-1">
         <p className="text-ui-text truncate text-sm font-bold">{setName}</p>
         <p className="text-ui-text-muted text-xs">
-          Print preview
+          PDF preview
           {missingCount > 0
             ? ` · ${missingCount} ${missingCount === 1 ? 'song' : 'songs'} missing`
             : ''}
@@ -55,11 +57,11 @@ export default function PrintToolbar({
       <Button
         variant="primary"
         size="sm"
-        icon={<Printer size={15} />}
-        onClick={onPrint}
-        disabled={printDisabled}
+        icon={exporting ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />}
+        onClick={onExport}
+        disabled={exportDisabled || exporting}
       >
-        Print
+        {exporting ? 'Creating PDF…' : 'Download PDF'}
       </Button>
     </div>
   )

@@ -67,7 +67,7 @@ export function AppShell() {
   }, [])
   const isLyricsView = location.pathname.startsWith('/lyrics/')
   const isSessionView = location.pathname.startsWith('/session/')
-  const isPrintView = /^\/session\/[^/]+\/print$/.test(location.pathname)
+  const isPrintView = /^\/session\/[^/]+\/pdf$/.test(location.pathname)
   const isPresentView = location.pathname.startsWith('/present/')
   const isWelcomeView = Boolean(useMatch('/welcome'))
   const isSharedLinkView = /^\/(s|live|lyrics)\//.test(location.pathname)
@@ -156,7 +156,7 @@ export function AppShell() {
           <AppErrorBoundary key={location.pathname}>
             <Routes>
               <Route path="/" element={<HomeRoute />} />
-              <Route path="/session/:sessionId/print" element={<PrintSetPage />} />
+              <Route path="/session/:sessionId/pdf" element={<PrintSetPage />} />
               <Route path="/session/:sessionId" element={<SessionPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route

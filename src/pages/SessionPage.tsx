@@ -15,7 +15,7 @@ import {
   Monitor,
   Pencil,
   Plus,
-  Printer,
+  FileDown,
   Radio,
   RefreshCw,
   Share2,
@@ -1986,14 +1986,14 @@ export default function SessionPage() {
                   Share set/lyrics
                 </Button>
                 <IconButton
-                  label="Print set"
+                  label="Export PDF"
                   variant="secondary"
                   className="ui-button--icon-sm"
-                  onClick={() => navigate(`${sessionPath(session)}/print`)}
+                  onClick={() => navigate(`${sessionPath(session)}/pdf`)}
                   disabled={session.songs.length === 0}
-                  title={session.songs.length === 0 ? 'Add a song first' : 'Print set'}
+                  title={session.songs.length === 0 ? 'Add a song first' : 'Export PDF'}
                 >
-                  <Printer size={14} />
+                  <FileDown size={14} />
                 </IconButton>
               </>
             )}

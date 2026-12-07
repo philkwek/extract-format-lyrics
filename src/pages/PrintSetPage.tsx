@@ -89,6 +89,8 @@ export default function PrintSetPage() {
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [reloading, setReloading] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
   const [density, setDensity] = useState(1)
   const [scale, setScale] = useState(1)
   const [charWidthAt16Px, setCharWidthAt16Px] = useState<number | null>(null)
@@ -96,7 +98,7 @@ export default function PrintSetPage() {
   const pagesRef = useRef<HTMLDivElement | null>(null)
   const probeRef = useRef<HTMLSpanElement | null>(null)
 
-  useSeo({ title: session?.name ?? 'Print set', noindex: true })
+  useSeo({ title: session?.name ?? 'Export PDF', noindex: true })
 
   const load = useCallback(async (stored: Session) => {
     setEntries(await loadEntries(stored))
@@ -240,6 +242,43 @@ export default function PrintSetPage() {
     }
   }
 
+  useEffect(() => {
+    if (!fontsReady || pages.length <= 1) return
+    void import('../lib/exportSetPdf').then((m) => m.preloadPdfFonts())
+  }, [fontsReady, pages.length])
+
+  const handleExportPdf = async () => {
+    if (!session || charWidthAt16Px === null || pages.length <= 1 || exporting) return
+    setExporting(true)
+    setExportError(null)
+    try {
+      const { buildSetPdf, deliverPdf, sanitizePdfFilename } = await import('../lib/exportSetPdf')
+      const songPages = pages.filter((p): p is Extract<PageSpec, { kind: 'song' }> => p.kind === 'song')
+      const bytes = await buildSetPdf({
+        setName: session.name,
+        createdAt: session.createdAt,
+        coverEntries,
+        songPages: songPages.map((page) => ({
+          title: entryTitle(page.entry),
+          artist: entryArtist(page.entry),
+          meta: entryMeta(page.entry, true),
+          page: page.layout,
+          showTitle: page.showTitle,
+          charWidthAt16Px,
+        })),
+        songNumbers: songPages.map((page) => ({
+          songNumber: page.songNumber,
+          songCount: page.songCount,
+        })),
+      })
+      await deliverPdf(bytes, sanitizePdfFilename(session.name), session.name)
+    } catch {
+      setExportError('Could not create the PDF. Please try again.')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   if (notFound) return <Navigate to="/" replace />
 
   if (loading || !session) {
@@ -263,14 +302,21 @@ export default function PrintSetPage() {
         missingCount={missing.length}
         canReload={reloadable.length > 0}
         reloading={reloading}
-        printDisabled={pages.length <= 1}
+        exporting={exporting}
+        exportDisabled={pages.length <= 1 || !fontsReady || charWidthAt16Px === null}
         onReload={() => void handleReload()}
         onClose={() => navigate(sessionPath(session))}
-        onPrint={() => window.print()}
+        onExport={() => void handleExportPdf()}
       />
 
+      {exportError && (
+        <p className="print-preview__notice" role="alert">
+          {exportError}
+        </p>
+      )}
+
       {missing.length > 0 && (
-        <p className="print-preview__notice no-print">
+        <p className="print-preview__notice">
           {missing.length === 1
             ? '1 song is not saved on this device and is left out of the PDF.'
             : `${missing.length} songs are not saved on this device and are left out of the PDF.`}
