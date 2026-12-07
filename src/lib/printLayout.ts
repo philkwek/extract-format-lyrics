@@ -112,6 +112,13 @@ export function splitColumnsByHeight(
   return [sections.slice(0, bestIndex), sections.slice(bestIndex)]
 }
 
+/**
+ * Two columns are the default. A song with little music in it leaves a white
+ * band under both columns; one column then uses the same width to run further
+ * down the page.
+ */
+export const PRINT_TWO_COLUMN_MIN_FILL = 0.7
+
 export interface PrintLayoutChoice {
   fontSizePx: number
   columns: 1 | 2
@@ -130,9 +137,16 @@ interface SelectPrintLayoutOptions {
   titleHeightPx?: number
 }
 
+interface FitCandidate {
+  fontSizePx: number
+  /** Height of the whole block, including the title. */
+  heightPx: number
+}
+
 /**
- * Every song prints in two columns. This only chooses the type size: the
- * largest that keeps the whole song on one page, otherwise the smallest.
+ * Two columns by default. One column is used for a single-section song, or when
+ * two columns would leave more than a third of the page empty and one column
+ * fills it better.
  */
 export function selectPrintLayout({
   sections,
@@ -147,12 +161,50 @@ export function selectPrintLayout({
     return { fontSizePx: maxFontSizePx, columns: 2, fitsOnePage: true }
   }
 
-  for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
-    const widthCh = printColumnWidthCh(fontSizePx, 2, charWidthAt16Px)
-    const heights = sectionHeights(sections, fontSizePx, widthCh)
-    if (tallestColumnHeight(heights, sectionGapPx) + titleHeightPx <= contentHeightPx) {
-      return { fontSizePx, columns: 2, fitsOnePage: true }
+  const bestOneColumn = (): FitCandidate | null => {
+    for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
+      const widthCh = printColumnWidthCh(fontSizePx, 1, charWidthAt16Px)
+      const heightPx =
+        sumWithGaps(sectionHeights(sections, fontSizePx, widthCh), sectionGapPx) + titleHeightPx
+      if (heightPx <= contentHeightPx) return { fontSizePx, heightPx }
     }
+    return null
+  }
+
+  const bestTwoColumn = (): FitCandidate | null => {
+    for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
+      const widthCh = printColumnWidthCh(fontSizePx, 2, charWidthAt16Px)
+      const heights = sectionHeights(sections, fontSizePx, widthCh)
+      const heightPx = tallestColumnHeight(heights, sectionGapPx) + titleHeightPx
+      if (heightPx <= contentHeightPx) return { fontSizePx, heightPx }
+    }
+    return null
+  }
+
+  const twoColumns = bestTwoColumn()
+  const oneColumn = bestOneColumn()
+
+  // One section in two columns leaves the second column empty.
+  if (sections.length < 2) {
+    if (oneColumn) return { fontSizePx: oneColumn.fontSizePx, columns: 1, fitsOnePage: true }
+    return {
+      fontSizePx: twoColumns?.fontSizePx ?? minFontSizePx,
+      columns: 2,
+      fitsOnePage: false,
+    }
+  }
+
+  if (
+    twoColumns &&
+    oneColumn &&
+    twoColumns.heightPx < contentHeightPx * PRINT_TWO_COLUMN_MIN_FILL &&
+    oneColumn.heightPx > twoColumns.heightPx
+  ) {
+    return { fontSizePx: oneColumn.fontSizePx, columns: 1, fitsOnePage: true }
+  }
+
+  if (twoColumns) {
+    return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
   }
 
   return { fontSizePx: minFontSizePx, columns: 2, fitsOnePage: false }
@@ -272,8 +324,13 @@ export function buildSongPages({
     sectionGapPx,
     titleHeightPx,
   })
-  const widthCh = printColumnWidthCh(choice.fontSizePx, 2, charWidthAt16Px)
+  const widthCh = printColumnWidthCh(choice.fontSizePx, choice.columns, charWidthAt16Px)
   const fitted = splitOversizedSections(sections, choice.fontSizePx, contentHeightPx, widthCh)
+
+  if (choice.columns === 1) {
+    return [{ fontSizePx: choice.fontSizePx, columns: 1, columnsData: [fitted] }]
+  }
+
   const heights = sectionHeights(fitted, choice.fontSizePx, widthCh)
   const pages = paginateTwoColumns(heights, contentHeightPx, sectionGapPx)
 

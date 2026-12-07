@@ -22,12 +22,18 @@ const songSections = (count: number, linesEach: number): Section[] =>
   }))
 
 describe('selectPrintLayout', () => {
-  it('always uses two columns, even for a short song', () => {
+  it('uses one column for a single section', () => {
     expect(selectPrintLayout({ sections: songSections(1, 5) })).toEqual({
       fontSizePx: 18,
-      columns: 2,
+      columns: 1,
       fitsOnePage: true,
     })
+  })
+
+  it('uses one column when two columns leave the page half empty', () => {
+    const choice = selectPrintLayout({ sections: songSections(2, 10) })
+
+    expect(choice).toEqual({ fontSizePx: 16, columns: 1, fitsOnePage: true })
   })
 
   it('uses the largest size that keeps the song on one page', () => {
@@ -144,20 +150,29 @@ describe('splitOversizedSections', () => {
 })
 
 describe('buildSongPages', () => {
-  it('returns one two-column page for a song that fits', () => {
-    const pages = buildSongPages({ sections: songSections(2, 4) })
+  it('returns one two-column page for a song that fills the page', () => {
+    const pages = buildSongPages({ sections: songSections(4, 10) })
 
     expect(pages).toHaveLength(1)
     expect(pages[0].columns).toBe(2)
     expect(pages[0].columnsData).toHaveLength(2)
-    expect(pages[0].columnsData.flat()).toHaveLength(2)
+    expect(pages[0].columnsData.flat()).toHaveLength(4)
   })
 
-  it('keeps an empty second column for a single section', () => {
+  it('returns one column for a song with little music in it', () => {
+    const pages = buildSongPages({ sections: songSections(2, 4) })
+
+    expect(pages).toHaveLength(1)
+    expect(pages[0].columns).toBe(1)
+    expect(pages[0].columnsData).toEqual([songSections(2, 4)])
+  })
+
+  it('uses one column for a single section', () => {
     const pages = buildSongPages({ sections: songSections(1, 4) })
 
     expect(pages).toHaveLength(1)
-    expect(pages[0].columnsData).toEqual([songSections(1, 4), []])
+    expect(pages[0].columns).toBe(1)
+    expect(pages[0].columnsData).toEqual([songSections(1, 4)])
   })
 
   it('splits a long song into two-column pages without losing a section', () => {
