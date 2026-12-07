@@ -7,8 +7,9 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import type { Section, Line, ChordPlacement } from '../types/song'
+import type { Section, Line } from '../types/song'
 import ChordKeyboard from './ChordKeyboard'
+import LyricLine from './sheet/LyricLine'
 import {
   allocateColumnWidths,
   getColumnDisplayWidths,
@@ -60,131 +61,6 @@ interface EditingChordTarget {
   chordIndex: number
   currentChord: string
   lyricContext?: string
-}
-
-/**
- * Renders a lyric line as segments. Each chord is stacked directly above the
- * slice of lyric text it sits over (text.slice(pos, nextPos)), so chord and
- * lyric share one column and can never drift apart. An empty/whitespace slice
- * is a rest: the column is at least as wide as the chord plus a gap.
- */
-function renderLyricSegments(
-  text: string,
-  chords: Array<ChordPlacement & { originalIndex?: number }>,
-  onChordClick?: (chordIndex: number, chord: string) => void,
-  selectedIndex?: number,
-  measurementKey?: string,
-  splitPositions?: number[],
-  onSplitAt?: (splitAt: number) => void,
-) {
-  const sorted = chords
-    .map((c, originalIndex) => ({
-      ...c,
-      originalIndex: c.originalIndex ?? originalIndex,
-    }))
-    .sort((a, b) => a.pos - b.pos || a.originalIndex - b.originalIndex)
-
-  const segments: { chord?: (typeof sorted)[number]; text: string; start: number }[] = []
-  const firstPos =
-    sorted.length > 0 ? Math.min(Math.max(sorted[0].pos, 0), text.length) : text.length
-  if (firstPos > 0 || sorted.length === 0) {
-    segments.push({ text: text.slice(0, firstPos), start: 0 })
-  }
-  sorted.forEach((c, i) => {
-    const start = Math.min(Math.max(c.pos, 0), text.length)
-    const next = sorted[i + 1]
-    const end = next ? Math.min(Math.max(next.pos, start), text.length) : text.length
-    segments.push({ chord: c, text: text.slice(start, end), start })
-  })
-
-  return (
-    <div
-      className="flex w-max max-w-full items-end font-mono leading-none whitespace-pre"
-      data-lyric-line-key={measurementKey}
-    >
-      {segments.map((seg, i) => {
-        const c = seg.chord
-        return (
-          <span key={i} className="inline-flex shrink-0 flex-col">
-            <span
-              className="min-h-[1em] pb-[0.1px] leading-none font-bold text-[#255283] select-none dark:text-amber-400"
-              style={c ? { paddingRight: '1ch' } : undefined}
-            >
-              {c ? (
-                <span
-                  onClick={
-                    onChordClick
-                      ? (e) => {
-                          e.stopPropagation()
-                          onChordClick(c.originalIndex, c.chord)
-                        }
-                      : undefined
-                  }
-                  title={onChordClick ? 'Click to edit or delete chord' : undefined}
-                  className={
-                    c.originalIndex === selectedIndex
-                      ? '-mx-1 inline-block cursor-pointer rounded bg-[#3368A0] px-1 text-white ring-2 ring-[#3368A0]/40 dark:bg-amber-400 dark:text-black dark:ring-amber-400/40'
-                      : onChordClick
-                        ? '-mx-0.5 inline-block cursor-pointer rounded border-b border-dashed border-[#3368A0]/70 px-0.5 transition-colors hover:bg-[#3368A0]/15 hover:underline dark:border-amber-500/70 dark:hover:bg-amber-400/25'
-                        : undefined
-                  }
-                >
-                  {c.chord}
-                </span>
-              ) : (
-                ' '
-              )}
-            </span>
-            <span className="leading-relaxed text-neutral-800 select-none dark:text-[#d4d4d4]">
-              {splitPositions && onSplitAt
-                ? renderInlineSplitMarkers(seg.text, seg.start, splitPositions, onSplitAt)
-                : seg.text || ' '}
-            </span>
-          </span>
-        )
-      })}
-    </div>
-  )
-}
-
-function renderInlineSplitMarkers(
-  segmentText: string,
-  segmentStart: number,
-  splitPositions: number[],
-  onSplitAt: (splitAt: number) => void,
-) {
-  const segmentEnd = segmentStart + segmentText.length
-  const positionsInSegment = splitPositions.filter(
-    (position) => position > segmentStart && position <= segmentEnd,
-  )
-  let previousPosition = segmentStart
-
-  return (
-    <>
-      {positionsInSegment.map((position) => {
-        const text = segmentText.slice(previousPosition - segmentStart, position - segmentStart)
-        previousPosition = position
-        return (
-          <span key={position}>
-            {text}
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                onSplitAt(position)
-              }}
-              className="relative z-10 inline-block w-[0.7ch] origin-left scale-x-125 text-left font-black text-[#3368A0] after:absolute after:-inset-x-2 after:-inset-y-1 after:content-[''] hover:text-[#255283] dark:text-amber-400 dark:hover:text-amber-300"
-              title="Start a new lyric line here"
-              aria-label={`Start a new lyric line before position ${position}`}
-            >
-              |
-            </button>
-          </span>
-        )
-      })}
-      {segmentText.slice(previousPosition - segmentStart) || ' '}
-    </>
-  )
 }
 
 function renderLine(
@@ -280,38 +156,43 @@ function renderLine(
         <div className="min-w-0">
           {wrappedRows.map((row, rowIndex) => (
             <Fragment key={rowIndex}>
-              {renderLyricSegments(
-                row.text,
-                row.chords,
-                onChordClick
-                  ? (chordIndex, chord) =>
-                      onChordClick(sectionIndex, lineIndex, chordIndex, chord, line.text)
-                  : undefined,
-                selectedChordIndex,
-                undefined,
-                splitPositions
+              <LyricLine
+                text={row.text}
+                chords={row.chords}
+                onChordClick={
+                  onChordClick
+                    ? (chordIndex, chord) =>
+                        onChordClick(sectionIndex, lineIndex, chordIndex, chord, line.text)
+                    : undefined
+                }
+                selectedIndex={selectedChordIndex}
+                splitPositions={splitPositions
                   ?.map((position) => position - row.start)
-                  .filter((position) => position > 0 && position <= row.text.length),
-                controls?.onSplitAt
-                  ? (splitAt) => controls.onSplitAt?.(splitAt + row.start)
-                  : undefined,
-              )}
+                  .filter((position) => position > 0 && position <= row.text.length)}
+                onSplitAt={
+                  controls?.onSplitAt
+                    ? (splitAt) => controls.onSplitAt?.(splitAt + row.start)
+                    : undefined
+                }
+              />
             </Fragment>
           ))}
         </div>
       ) : (
-        renderLyricSegments(
-          line.text,
-          line.chords,
-          onChordClick
-            ? (chordIndex, chord) =>
-                onChordClick(sectionIndex, lineIndex, chordIndex, chord, line.text)
-            : undefined,
-          selectedChordIndex,
-          controls?.measurementKey,
-          splitPositions,
-          controls?.onSplitAt,
-        )
+        <LyricLine
+          text={line.text}
+          chords={line.chords}
+          onChordClick={
+            onChordClick
+              ? (chordIndex, chord) =>
+                  onChordClick(sectionIndex, lineIndex, chordIndex, chord, line.text)
+              : undefined
+          }
+          selectedIndex={selectedChordIndex}
+          measurementKey={controls?.measurementKey}
+          splitPositions={splitPositions}
+          onSplitAt={controls?.onSplitAt}
+        />
       )}
       {isSplitting && (
         <div className="mt-1 flex items-center justify-between gap-2 text-[10px] leading-none font-medium text-[#1c436b] dark:text-amber-200">
