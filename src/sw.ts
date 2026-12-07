@@ -53,6 +53,22 @@ registerRoute(
 )
 
 registerRoute(
+  ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/fonts/pdf/'),
+  new CacheFirst({
+    cacheName: 'pdf-fonts-v1',
+    plugins: [new ExpirationPlugin({ maxEntries: 12, maxAgeSeconds: 365 * DAY })],
+  }),
+)
+
+registerRoute(
+  ({ url }) => url.href.startsWith('https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@'),
+  new CacheFirst({
+    cacheName: 'pdf-cjk-fonts-v1',
+    plugins: [new ExpirationPlugin({ maxEntries: 2, maxAgeSeconds: 365 * DAY })],
+  }),
+)
+
+registerRoute(
   ({ sameOrigin, request }) => sameOrigin && request.destination === 'font',
   new CacheFirst({
     cacheName: 'fonts-v2',

@@ -45,7 +45,7 @@ export default defineConfig({
           '**/*-latin-wght-normal-*.woff2',
           '**/*-latin-opsz-normal-*.woff2',
         ],
-        globIgnores: ['pads/**', 'og-image.png'],
+        globIgnores: ['pads/**', 'fonts/pdf/**', 'og-image.png'],
       },
       devOptions: { enabled: false },
     }),
