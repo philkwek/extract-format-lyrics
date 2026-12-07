@@ -2097,7 +2097,7 @@ export default function SessionPage() {
                   canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                 } ${isDragging ? 'scale-95 opacity-40' : ''} ${
                   isActive
-                    ? 'border-[var(--ui-border-strong)] bg-[var(--ui-surface-raised)] font-bold text-[#255283] shadow-sm dark:text-amber-400'
+                    ? 'text-ui-accent-strong border-[var(--ui-border-strong)] bg-[var(--ui-surface-raised)] font-bold shadow-sm'
                     : 'border-transparent bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'
                 }`}
               >
@@ -2105,15 +2105,15 @@ export default function SessionPage() {
                 {isOver &&
                   (draggedSongIdx! < idx ? (
                     <div className="pointer-events-none absolute top-0.5 -right-1 bottom-0.5 z-20 flex flex-col items-center justify-between">
-                      <div className="h-1.5 w-1.5 rounded-full bg-[#3368A0] dark:bg-amber-500" />
-                      <div className="w-0.5 flex-1 bg-[#3368A0] shadow-xs dark:bg-amber-500" />
-                      <div className="h-1.5 w-1.5 rounded-full bg-[#3368A0] dark:bg-amber-500" />
+                      <div className="bg-ui-accent h-1.5 w-1.5 rounded-full" />
+                      <div className="bg-ui-accent w-0.5 flex-1 shadow-xs" />
+                      <div className="bg-ui-accent h-1.5 w-1.5 rounded-full" />
                     </div>
                   ) : (
                     <div className="pointer-events-none absolute top-0.5 bottom-0.5 -left-1 z-20 flex flex-col items-center justify-between">
-                      <div className="h-1.5 w-1.5 rounded-full bg-[#3368A0] dark:bg-amber-500" />
-                      <div className="w-0.5 flex-1 bg-[#3368A0] shadow-xs dark:bg-amber-500" />
-                      <div className="h-1.5 w-1.5 rounded-full bg-[#3368A0] dark:bg-amber-500" />
+                      <div className="bg-ui-accent h-1.5 w-1.5 rounded-full" />
+                      <div className="bg-ui-accent w-0.5 flex-1 shadow-xs" />
+                      <div className="bg-ui-accent h-1.5 w-1.5 rounded-full" />
                     </div>
                   ))}
 
