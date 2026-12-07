@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildSongPages,
   estimatePrintSectionHeight,
-  maxLyricWrapRows,
-  paginateSections,
+  paginateTwoColumns,
   printColumnWidthCh,
   selectPrintLayout,
   splitColumnsByHeight,
@@ -22,61 +21,32 @@ const songSections = (count: number, linesEach: number): Section[] =>
     })),
   }))
 
-/** "word word ..." long enough to wrap differently at each column width. */
-const wrappedSections = (count: number, linesEach: number): Section[] =>
-  Array.from({ length: count }, (_, index) => ({
-    type: 'Verse',
-    label: `Verse ${index + 1}`,
-    lines: Array.from({ length: linesEach }, () => ({
-      kind: 'lyric' as const,
-      text: 'word '.repeat(14).trim(),
-      chords: [],
-    })),
-  }))
-
 describe('selectPrintLayout', () => {
-  it('uses the largest size in one column for a short song', () => {
-    const choice = selectPrintLayout({ sections: songSections(1, 5) })
-
-    expect(choice).toEqual({ fontSizePx: 18, columns: 1, fitsOnePage: true })
+  it('always uses two columns, even for a short song', () => {
+    expect(selectPrintLayout({ sections: songSections(1, 5) })).toEqual({
+      fontSizePx: 18,
+      columns: 2,
+      fitsOnePage: true,
+    })
   })
 
-  it('keeps two columns even when they leave the page half empty', () => {
-    const choice = selectPrintLayout({ sections: songSections(2, 10) })
-
-    expect(choice.columns).toBe(2)
-    expect(choice.fontSizePx).toBe(18)
-    expect(choice.fitsOnePage).toBe(true)
-  })
-
-  it('defaults to two columns when they fill the page', () => {
-    const choice = selectPrintLayout({ sections: songSections(3, 8) })
-
-    expect(choice.columns).toBe(2)
-    expect(choice.fontSizePx).toBe(18)
-    expect(choice.fitsOnePage).toBe(true)
-  })
-
-  it('uses two columns when one column cannot fit at the smallest size', () => {
+  it('uses the largest size that keeps the song on one page', () => {
     const choice = selectPrintLayout({ sections: songSections(4, 10) })
 
-    expect(choice.columns).toBe(2)
-    expect(choice.fontSizePx).toBe(16)
-    expect(choice.fitsOnePage).toBe(true)
+    expect(choice).toEqual({ fontSizePx: 16, columns: 2, fitsOnePage: true })
   })
 
-  it('falls back to one column and spills when even two columns cannot fit', () => {
+  it('falls back to the smallest size and reports a spill', () => {
     const choice = selectPrintLayout({ sections: songSections(12, 10) })
 
-    expect(choice).toEqual({ fontSizePx: 12, columns: 1, fitsOnePage: false })
+    expect(choice).toEqual({ fontSizePx: 12, columns: 2, fitsOnePage: false })
   })
 
   it('counts the title block against the page', () => {
-    const withoutTitle = selectPrintLayout({ sections: songSections(1, 10) })
-    const withTitle = selectPrintLayout({ sections: songSections(1, 10), titleHeightPx: 500 })
+    const choice = selectPrintLayout({ sections: songSections(1, 10), titleHeightPx: 500 })
 
-    expect(withoutTitle.fontSizePx).toBe(18)
-    expect(withTitle.fontSizePx).toBe(16)
+    expect(choice.fontSizePx).toBe(16)
+    expect(choice.fitsOnePage).toBe(true)
   })
 
   it('accounts for wrapped lyric lines', () => {
@@ -96,33 +66,10 @@ describe('selectPrintLayout', () => {
     expect(wide).toBeGreaterThan(estimatePrintSectionHeight(short[0], 16, 70))
   })
 
-  it('keeps a two-column line to one extra row', () => {
-    const sections = wrappedSections(5, 3)
-    const choice = selectPrintLayout({ sections })
-
-    expect(choice.columns).toBe(2)
-    expect(choice.fontSizePx).toBe(15)
-    expect(maxLyricWrapRows(sections, printColumnWidthCh(16, 2))).toBeGreaterThan(2)
-    expect(
-      maxLyricWrapRows(sections, printColumnWidthCh(choice.fontSizePx, 2)),
-    ).toBeLessThanOrEqual(2)
-  })
-
-  it('shrinks the type rather than dropping to one column for a third row', () => {
-    const sections = wrappedSections(4, 3)
-    const choice = selectPrintLayout({ sections })
-
-    expect(choice.columns).toBe(2)
-    expect(choice.fontSizePx).toBe(15)
-    expect(
-      maxLyricWrapRows(sections, printColumnWidthCh(choice.fontSizePx, 2)),
-    ).toBeLessThanOrEqual(2)
-  })
-
   it('handles a song with no sections', () => {
     expect(selectPrintLayout({ sections: [] })).toEqual({
       fontSizePx: 18,
-      columns: 1,
+      columns: 2,
       fitsOnePage: true,
     })
   })
@@ -139,55 +86,24 @@ describe('printColumnWidthCh', () => {
   })
 })
 
-describe('maxLyricWrapRows', () => {
-  it('counts the rows a long line needs at each column width', () => {
-    const sections = wrappedSections(1, 1)
-
-    expect(maxLyricWrapRows(sections, 30)).toBeGreaterThan(2)
-    expect(maxLyricWrapRows(sections, 46)).toBe(2)
+describe('paginateTwoColumns', () => {
+  it('packs as many whole sections as two columns hold', () => {
+    expect(paginateTwoColumns([600, 600, 600, 600], 973, 24)).toEqual([
+      [0, 1],
+      [2, 3],
+    ])
   })
 
-  it('ignores tab, chord-only and blank lines', () => {
-    const sections: Section[] = [
-      {
-        type: 'Instrumental',
-        label: 'Intro',
-        lines: [
-          { kind: 'tab', raw: '|'.repeat(200) },
-          { kind: 'chords-only', chords: ['G', 'D'] },
-          { kind: 'lyric', text: '', chords: [] },
-        ],
-      },
-    ]
-
-    expect(maxLyricWrapRows(sections, 10)).toBe(0)
-  })
-})
-
-describe('paginateSections', () => {
-  it('keeps sections whole and in order', () => {
-    expect(paginateSections([400, 400, 400], 958, 24)).toEqual({
-      pages: [[0, 1], [2]],
-      overflowing: [],
-    })
+  it('keeps a short song on one page', () => {
+    expect(paginateTwoColumns([400, 400, 400], 973, 24)).toEqual([[0, 1, 2]])
   })
 
-  it('puts everything on one page when it fits', () => {
-    expect(paginateSections([100, 100], 958, 24)).toEqual({
-      pages: [[0, 1]],
-      overflowing: [],
-    })
-  })
-
-  it('gives an oversized section its own page and reports it', () => {
-    expect(paginateSections([1200, 100], 958, 24)).toEqual({
-      pages: [[0], [1]],
-      overflowing: [0],
-    })
+  it('gives an oversized section its own page', () => {
+    expect(paginateTwoColumns([1200, 100], 973, 24)).toEqual([[0], [1]])
   })
 
   it('returns no pages for an empty song', () => {
-    expect(paginateSections([], 958, 24)).toEqual({ pages: [], overflowing: [] })
+    expect(paginateTwoColumns([], 973, 24)).toEqual([])
   })
 })
 
@@ -228,7 +144,7 @@ describe('splitOversizedSections', () => {
 })
 
 describe('buildSongPages', () => {
-  it('returns one page for a song that fits', () => {
+  it('returns one two-column page for a song that fits', () => {
     const pages = buildSongPages({ sections: songSections(2, 4) })
 
     expect(pages).toHaveLength(1)
@@ -237,20 +153,19 @@ describe('buildSongPages', () => {
     expect(pages[0].columnsData.flat()).toHaveLength(2)
   })
 
-  it('returns two columns for a song that only fits side by side', () => {
-    const pages = buildSongPages({ sections: songSections(4, 10) })
+  it('keeps an empty second column for a single section', () => {
+    const pages = buildSongPages({ sections: songSections(1, 4) })
 
     expect(pages).toHaveLength(1)
-    expect(pages[0].columns).toBe(2)
-    expect(pages[0].columnsData.flat()).toHaveLength(4)
+    expect(pages[0].columnsData).toEqual([songSections(1, 4), []])
   })
 
-  it('splits a long song into pages without losing a section', () => {
+  it('splits a long song into two-column pages without losing a section', () => {
     const sections = songSections(12, 10)
     const pages = buildSongPages({ sections })
 
     expect(pages.length).toBeGreaterThan(1)
-    expect(pages.every((page) => page.columns === 1)).toBe(true)
+    expect(pages.every((page) => page.columns === 2)).toBe(true)
     expect(pages.flatMap((page) => page.columnsData.flat())).toEqual(sections)
   })
 

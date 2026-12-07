@@ -72,6 +72,20 @@ function sumWithGaps(heights: number[], gapPx: number): number {
   return heights.reduce((total, height) => total + height, 0) + (heights.length - 1) * gapPx
 }
 
+/** The shortest possible height of two columns holding these sections. */
+function tallestColumnHeight(heights: number[], gapPx: number = PRINT_SECTION_GAP_PX): number {
+  if (heights.length === 0) return 0
+  if (heights.length === 1) return heights[0]
+
+  let best = Number.POSITIVE_INFINITY
+  for (let split = 1; split < heights.length; split += 1) {
+    const left = sumWithGaps(heights.slice(0, split), gapPx)
+    const right = sumWithGaps(heights.slice(split), gapPx)
+    best = Math.min(best, Math.max(left, right))
+  }
+  return best
+}
+
 /**
  * Splits ordered sections into two contiguous columns, choosing the split that
  * makes the taller column as short as possible. Reading order is preserved.
@@ -117,35 +131,8 @@ interface SelectPrintLayoutOptions {
 }
 
 /**
- * In two columns a lyric line may spill onto one extra row, never two. A line
- * that needs a third row is too cramped for paper, so the layout shrinks the
- * type until it fits in two rows.
- */
-export const PRINT_MAX_TWO_COLUMN_WRAP_ROWS = 2
-
-/** The most rows any lyric line needs in a column of this width. */
-export function maxLyricWrapRows(sections: Section[], widthCh: number): number {
-  let widest = 0
-  for (const section of sections) {
-    for (const line of section.lines) {
-      if (line.kind !== 'lyric') continue
-      if (!line.text.trim() && line.chords.length === 0) continue
-      widest = Math.max(widest, wrapLyricLine(line, widthCh).length)
-    }
-  }
-  return widest
-}
-
-interface FitCandidate {
-  fontSizePx: number
-  /** Height of the whole block, including the title. */
-  heightPx: number
-}
-
-/**
- * Two columns win whenever a song fits one page in them, even if they leave
- * white space below. One column is only the fallback for songs that cannot fit
- * two columns at a readable size.
+ * Every song prints in two columns. This only chooses the type size: the
+ * largest that keeps the whole song on one page, otherwise the smallest.
  */
 export function selectPrintLayout({
   sections,
@@ -157,101 +144,49 @@ export function selectPrintLayout({
   titleHeightPx = 0,
 }: SelectPrintLayoutOptions): PrintLayoutChoice {
   if (sections.length === 0) {
-    return { fontSizePx: maxFontSizePx, columns: 1, fitsOnePage: true }
+    return { fontSizePx: maxFontSizePx, columns: 2, fitsOnePage: true }
   }
 
-  const bestOneColumn = (): FitCandidate | null => {
-    for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
-      const widthCh = printColumnWidthCh(fontSizePx, 1, charWidthAt16Px)
-      const heightPx =
-        sumWithGaps(sectionHeights(sections, fontSizePx, widthCh), sectionGapPx) + titleHeightPx
-      if (heightPx <= contentHeightPx) return { fontSizePx, heightPx }
+  for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
+    const widthCh = printColumnWidthCh(fontSizePx, 2, charWidthAt16Px)
+    const heights = sectionHeights(sections, fontSizePx, widthCh)
+    if (tallestColumnHeight(heights, sectionGapPx) + titleHeightPx <= contentHeightPx) {
+      return { fontSizePx, columns: 2, fitsOnePage: true }
     }
-    return null
   }
 
-  const bestTwoColumn = (maxWrapRows: number): FitCandidate | null => {
-    // A single section cannot fill two columns; the second would be empty.
-    if (sections.length < 2) return null
-
-    for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
-      const widthCh = printColumnWidthCh(fontSizePx, 2, charWidthAt16Px)
-      if (
-        maxWrapRows < Number.POSITIVE_INFINITY &&
-        maxLyricWrapRows(sections, widthCh) > maxWrapRows
-      ) {
-        continue
-      }
-      const heights = sectionHeights(sections, fontSizePx, widthCh)
-      const [left] = splitColumnsByHeight(sections, heights, sectionGapPx)
-      const tallest = Math.max(
-        sumWithGaps(heights.slice(0, left.length), sectionGapPx),
-        sumWithGaps(heights.slice(left.length), sectionGapPx),
-      )
-      const heightPx = tallest + titleHeightPx
-      if (heightPx <= contentHeightPx) return { fontSizePx, heightPx }
-    }
-    return null
-  }
-
-  const twoColumns = bestTwoColumn(PRINT_MAX_TWO_COLUMN_WRAP_ROWS)
-  if (twoColumns) {
-    return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
-  }
-
-  const oneColumn = bestOneColumn()
-  if (oneColumn) {
-    return { fontSizePx: oneColumn.fontSizePx, columns: 1, fitsOnePage: true }
-  }
-
-  // Neither fits under the wrap limit. A short, wide song is worse on six
-  // pages than a two-column page with one line too many.
-  const relaxed = bestTwoColumn(Number.POSITIVE_INFINITY)
-  if (relaxed) {
-    return { fontSizePx: relaxed.fontSizePx, columns: 2, fitsOnePage: true }
-  }
-
-  return { fontSizePx: minFontSizePx, columns: 1, fitsOnePage: false }
-}
-
-export interface PrintPagination {
-  /** Section indices for each page, in reading order. */
-  pages: number[][]
-  /** Sections taller than a page on their own; only these may need to split. */
-  overflowing: number[]
+  return { fontSizePx: minFontSizePx, columns: 2, fitsOnePage: false }
 }
 
 /**
- * Packs measured section heights onto pages without ever splitting a section.
- * A section taller than the page gets a page to itself and is reported as
- * overflowing.
+ * Packs sections onto pages two columns at a time, keeping reading order. A
+ * page takes the longest run of whole sections whose two columns still fit.
  */
-export function paginateSections(
+export function paginateTwoColumns(
   heights: number[],
   pageHeightPx: number = PRINT_CONTENT_HEIGHT_PX,
   sectionGapPx: number = PRINT_SECTION_GAP_PX,
-): PrintPagination {
+): number[][] {
   const pages: number[][] = []
-  const overflowing: number[] = []
-  let current: number[] = []
-  let used = 0
+  let start = 0
 
-  heights.forEach((height, index) => {
-    const extra = current.length === 0 ? height : height + sectionGapPx
-    if (current.length > 0 && used + extra > pageHeightPx) {
-      pages.push(current)
-      current = [index]
-      used = height
-    } else {
-      current.push(index)
-      used += extra
+  while (start < heights.length) {
+    let bestEnd = start + 1
+    let end = start + 1
+    while (end <= heights.length) {
+      if (tallestColumnHeight(heights.slice(start, end), sectionGapPx) <= pageHeightPx) {
+        bestEnd = end
+        end += 1
+      } else {
+        break
+      }
     }
-    if (height > pageHeightPx) overflowing.push(index)
-  })
 
-  if (current.length > 0) pages.push(current)
+    pages.push(Array.from({ length: bestEnd - start }, (_, index) => start + index))
+    start = bestEnd
+  }
 
-  return { pages, overflowing }
+  return pages
 }
 
 function splitSection(
@@ -288,14 +223,14 @@ function splitSection(
 }
 
 /**
- * A section taller than a page (a very long chorus, say) is split at a line
- * boundary so it can continue on the next page instead of being clipped.
+ * A section taller than a column is split at a line boundary so it can
+ * continue on the next page instead of being clipped.
  */
 export function splitOversizedSections(
   sections: Section[],
   fontSizePx: number,
   pageHeightPx: number = PRINT_CONTENT_HEIGHT_PX,
-  widthCh: number = printColumnWidthCh(fontSizePx, 1),
+  widthCh: number = printColumnWidthCh(fontSizePx, 2),
 ): Section[] {
   return sections.flatMap((section) => splitSection(section, fontSizePx, pageHeightPx, widthCh))
 }
@@ -312,9 +247,8 @@ interface BuildSongPagesOptions extends SelectPrintLayoutOptions {
 }
 
 /**
- * Chooses the type size and column count, then splits the song into pages.
- * A song that fits returns exactly one page; a long song returns one page per
- * group of whole sections.
+ * Chooses the type size, then splits the song into two-column pages. A song
+ * that fits returns one page; a long song returns one page per run of sections.
  */
 export function buildSongPages({
   sections,
@@ -326,7 +260,7 @@ export function buildSongPages({
   titleHeightPx = 0,
 }: BuildSongPagesOptions): PrintSongPage[] {
   if (sections.length === 0) {
-    return [{ fontSizePx: maxFontSizePx, columns: 1, columnsData: [[]] }]
+    return [{ fontSizePx: maxFontSizePx, columns: 2, columnsData: [[], []] }]
   }
 
   const choice = selectPrintLayout({
@@ -338,30 +272,18 @@ export function buildSongPages({
     sectionGapPx,
     titleHeightPx,
   })
-  const fittedWidthCh = printColumnWidthCh(choice.fontSizePx, 1, charWidthAt16Px)
-  const fitted = splitOversizedSections(sections, choice.fontSizePx, contentHeightPx, fittedWidthCh)
-
-  if (choice.fitsOnePage) {
-    if (choice.columns === 1) {
-      return [{ fontSizePx: choice.fontSizePx, columns: 1, columnsData: [fitted] }]
-    }
-    const widthCh = printColumnWidthCh(choice.fontSizePx, 2, charWidthAt16Px)
-    const heights = sectionHeights(fitted, choice.fontSizePx, widthCh)
-    return [
-      {
-        fontSizePx: choice.fontSizePx,
-        columns: 2,
-        columnsData: splitColumnsByHeight(fitted, heights, sectionGapPx),
-      },
-    ]
-  }
-
-  const heights = sectionHeights(fitted, choice.fontSizePx, fittedWidthCh)
-  const { pages } = paginateSections(heights, contentHeightPx, sectionGapPx)
+  const widthCh = printColumnWidthCh(choice.fontSizePx, 2, charWidthAt16Px)
+  const fitted = splitOversizedSections(sections, choice.fontSizePx, contentHeightPx, widthCh)
+  const heights = sectionHeights(fitted, choice.fontSizePx, widthCh)
+  const pages = paginateTwoColumns(heights, contentHeightPx, sectionGapPx)
 
   return pages.map((indices) => ({
     fontSizePx: choice.fontSizePx,
-    columns: 1,
-    columnsData: [indices.map((index) => fitted[index])],
+    columns: 2,
+    columnsData: splitColumnsByHeight(
+      indices.map((index) => fitted[index]),
+      indices.map((index) => heights[index]),
+      sectionGapPx,
+    ),
   }))
 }
