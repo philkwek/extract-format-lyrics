@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildSongPages,
   estimatePrintSectionHeight,
+  maxLyricWrapRows,
   paginateSections,
   printColumnWidthCh,
   selectPrintLayout,
@@ -17,6 +18,18 @@ const songSections = (count: number, linesEach: number): Section[] =>
     lines: Array.from({ length: linesEach }, (_, line) => ({
       kind: 'lyric' as const,
       text: `line ${line}`,
+      chords: [],
+    })),
+  }))
+
+/** "word word ..." long enough to wrap differently at each column width. */
+const wrappedSections = (count: number, linesEach: number): Section[] =>
+  Array.from({ length: count }, (_, index) => ({
+    type: 'Verse',
+    label: `Verse ${index + 1}`,
+    lines: Array.from({ length: linesEach }, () => ({
+      kind: 'lyric' as const,
+      text: 'word '.repeat(14).trim(),
       chords: [],
     })),
   }))
@@ -83,6 +96,26 @@ describe('selectPrintLayout', () => {
     expect(wide).toBeGreaterThan(estimatePrintSectionHeight(short[0], 16, 70))
   })
 
+  it('keeps a two-column line to one extra row', () => {
+    const sections = wrappedSections(5, 3)
+    const choice = selectPrintLayout({ sections })
+
+    expect(choice.columns).toBe(2)
+    expect(choice.fontSizePx).toBe(15)
+    expect(maxLyricWrapRows(sections, printColumnWidthCh(16, 2))).toBeGreaterThan(2)
+    expect(
+      maxLyricWrapRows(sections, printColumnWidthCh(choice.fontSizePx, 2)),
+    ).toBeLessThanOrEqual(2)
+  })
+
+  it('uses one column when two columns would need a third row', () => {
+    const sections = wrappedSections(4, 3)
+    const choice = selectPrintLayout({ sections })
+
+    expect(choice.columns).toBe(1)
+    expect(choice.fontSizePx).toBe(17)
+  })
+
   it('handles a song with no sections', () => {
     expect(selectPrintLayout({ sections: [] })).toEqual({
       fontSizePx: 18,
@@ -100,6 +133,31 @@ describe('printColumnWidthCh', () => {
 
   it('fits fewer characters as the font grows', () => {
     expect(printColumnWidthCh(18, 1)).toBeLessThan(printColumnWidthCh(12, 1))
+  })
+})
+
+describe('maxLyricWrapRows', () => {
+  it('counts the rows a long line needs at each column width', () => {
+    const sections = wrappedSections(1, 1)
+
+    expect(maxLyricWrapRows(sections, 30)).toBeGreaterThan(2)
+    expect(maxLyricWrapRows(sections, 46)).toBe(2)
+  })
+
+  it('ignores tab, chord-only and blank lines', () => {
+    const sections: Section[] = [
+      {
+        type: 'Instrumental',
+        label: 'Intro',
+        lines: [
+          { kind: 'tab', raw: '|'.repeat(200) },
+          { kind: 'chords-only', chords: ['G', 'D'] },
+          { kind: 'lyric', text: '', chords: [] },
+        ],
+      },
+    ]
+
+    expect(maxLyricWrapRows(sections, 10)).toBe(0)
   })
 })
 

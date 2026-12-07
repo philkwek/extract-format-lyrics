@@ -123,6 +123,26 @@ interface SelectPrintLayoutOptions {
  */
 export const PRINT_TWO_COLUMN_MIN_FILL = 0.7
 
+/**
+ * In two columns a lyric line may spill onto one extra row, never two. A line
+ * that needs a third row is too cramped for paper, so the layout shrinks the
+ * type until it fits in two rows, or uses one column instead.
+ */
+export const PRINT_MAX_TWO_COLUMN_WRAP_ROWS = 2
+
+/** The most rows any lyric line needs in a column of this width. */
+export function maxLyricWrapRows(sections: Section[], widthCh: number): number {
+  let widest = 0
+  for (const section of sections) {
+    for (const line of section.lines) {
+      if (line.kind !== 'lyric') continue
+      if (!line.text.trim() && line.chords.length === 0) continue
+      widest = Math.max(widest, wrapLyricLine(line, widthCh).length)
+    }
+  }
+  return widest
+}
+
 interface FitCandidate {
   fontSizePx: number
   /** Height of the whole block, including the title. */
@@ -156,12 +176,18 @@ export function selectPrintLayout({
     return null
   }
 
-  const bestTwoColumn = (): FitCandidate | null => {
+  const bestTwoColumn = (maxWrapRows: number): FitCandidate | null => {
     // A single section cannot fill two columns; the second would be empty.
     if (sections.length < 2) return null
 
     for (let fontSizePx = maxFontSizePx; fontSizePx >= minFontSizePx; fontSizePx -= 1) {
       const widthCh = printColumnWidthCh(fontSizePx, 2, charWidthAt16Px)
+      if (
+        maxWrapRows < Number.POSITIVE_INFINITY &&
+        maxLyricWrapRows(sections, widthCh) > maxWrapRows
+      ) {
+        continue
+      }
       const heights = sectionHeights(sections, fontSizePx, widthCh)
       const [left] = splitColumnsByHeight(sections, heights, sectionGapPx)
       const tallest = Math.max(
@@ -174,7 +200,7 @@ export function selectPrintLayout({
     return null
   }
 
-  const twoColumns = bestTwoColumn()
+  const twoColumns = bestTwoColumn(PRINT_MAX_TWO_COLUMN_WRAP_ROWS)
   const oneColumn = bestOneColumn()
 
   if (twoColumns && twoColumns.heightPx >= contentHeightPx * PRINT_TWO_COLUMN_MIN_FILL) {
@@ -188,6 +214,13 @@ export function selectPrintLayout({
   }
   if (twoColumns) {
     return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
+  }
+
+  // Neither fits under the wrap limit. A short, wide song is worse on six
+  // pages than a two-column page with one line too many.
+  const relaxed = bestTwoColumn(Number.POSITIVE_INFINITY)
+  if (relaxed) {
+    return { fontSizePx: relaxed.fontSizePx, columns: 2, fitsOnePage: true }
   }
 
   return { fontSizePx: minFontSizePx, columns: 1, fitsOnePage: false }
