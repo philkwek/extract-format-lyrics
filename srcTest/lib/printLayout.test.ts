@@ -41,11 +41,11 @@ describe('selectPrintLayout', () => {
     expect(choice).toEqual({ fontSizePx: 18, columns: 1, fitsOnePage: true })
   })
 
-  it('uses one column when two would leave the page half empty', () => {
+  it('keeps two columns even when they leave the page half empty', () => {
     const choice = selectPrintLayout({ sections: songSections(2, 10) })
 
-    expect(choice.columns).toBe(1)
-    expect(choice.fontSizePx).toBe(16)
+    expect(choice.columns).toBe(2)
+    expect(choice.fontSizePx).toBe(18)
     expect(choice.fitsOnePage).toBe(true)
   })
 
@@ -108,12 +108,15 @@ describe('selectPrintLayout', () => {
     ).toBeLessThanOrEqual(2)
   })
 
-  it('uses one column when two columns would need a third row', () => {
+  it('shrinks the type rather than dropping to one column for a third row', () => {
     const sections = wrappedSections(4, 3)
     const choice = selectPrintLayout({ sections })
 
-    expect(choice.columns).toBe(1)
-    expect(choice.fontSizePx).toBe(17)
+    expect(choice.columns).toBe(2)
+    expect(choice.fontSizePx).toBe(15)
+    expect(
+      maxLyricWrapRows(sections, printColumnWidthCh(choice.fontSizePx, 2)),
+    ).toBeLessThanOrEqual(2)
   })
 
   it('handles a song with no sections', () => {
@@ -229,9 +232,9 @@ describe('buildSongPages', () => {
     const pages = buildSongPages({ sections: songSections(2, 4) })
 
     expect(pages).toHaveLength(1)
-    expect(pages[0].columns).toBe(1)
-    expect(pages[0].columnsData).toHaveLength(1)
-    expect(pages[0].columnsData[0]).toHaveLength(2)
+    expect(pages[0].columns).toBe(2)
+    expect(pages[0].columnsData).toHaveLength(2)
+    expect(pages[0].columnsData.flat()).toHaveLength(2)
   })
 
   it('returns two columns for a song that only fits side by side', () => {

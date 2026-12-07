@@ -117,16 +117,9 @@ interface SelectPrintLayoutOptions {
 }
 
 /**
- * Two columns are the default, but only while they fill most of the page. A
- * short song split in two leaves a white band under both columns; one column
- * uses the same width to run further down the paper.
- */
-export const PRINT_TWO_COLUMN_MIN_FILL = 0.7
-
-/**
  * In two columns a lyric line may spill onto one extra row, never two. A line
  * that needs a third row is too cramped for paper, so the layout shrinks the
- * type until it fits in two rows, or uses one column instead.
+ * type until it fits in two rows.
  */
 export const PRINT_MAX_TWO_COLUMN_WRAP_ROWS = 2
 
@@ -150,8 +143,9 @@ interface FitCandidate {
 }
 
 /**
- * Picks two columns by default. One column is used when two columns leave more
- * than a third of the page empty and one column would use that space better.
+ * Two columns win whenever a song fits one page in them, even if they leave
+ * white space below. One column is only the fallback for songs that cannot fit
+ * two columns at a readable size.
  */
 export function selectPrintLayout({
   sections,
@@ -201,19 +195,13 @@ export function selectPrintLayout({
   }
 
   const twoColumns = bestTwoColumn(PRINT_MAX_TWO_COLUMN_WRAP_ROWS)
-  const oneColumn = bestOneColumn()
-
-  if (twoColumns && twoColumns.heightPx >= contentHeightPx * PRINT_TWO_COLUMN_MIN_FILL) {
-    return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
-  }
-  if (twoColumns && (!oneColumn || oneColumn.heightPx <= twoColumns.heightPx)) {
-    return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
-  }
-  if (oneColumn) {
-    return { fontSizePx: oneColumn.fontSizePx, columns: 1, fitsOnePage: true }
-  }
   if (twoColumns) {
     return { fontSizePx: twoColumns.fontSizePx, columns: 2, fitsOnePage: true }
+  }
+
+  const oneColumn = bestOneColumn()
+  if (oneColumn) {
+    return { fontSizePx: oneColumn.fontSizePx, columns: 1, fitsOnePage: true }
   }
 
   // Neither fits under the wrap limit. A short, wide song is worse on six
