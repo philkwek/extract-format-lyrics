@@ -77,7 +77,7 @@ describe('usage events at action boundaries', () => {
     fireEvent.change(screen.getByRole('textbox'), {
       target: { value: 'https://pnwchords.com/cached/\nhttps://pnwchords.com/failure/' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Extract and open session' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Extract and open set' }))
     await waitFor(() => expect(trackSongImport).toHaveBeenCalledWith('pasted_link', 1, 2))
     expect(sessionStore.createSession).toHaveBeenCalledTimes(1)
     expect(navigate).toHaveBeenCalledWith('/session/private-set')
@@ -90,7 +90,7 @@ describe('usage events at action boundaries', () => {
     fireEvent.change(screen.getByRole('textbox'), {
       target: { value: 'https://pnwchords.com/cached/' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Extract and open session' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Extract and open set' }))
     await waitFor(() => expect(trackSongImport).toHaveBeenCalledWith('pasted_link', 0, 1))
     expect(navigate).not.toHaveBeenCalled()
     expect(screen.getByText('Could not save all imported songs. Please try again.')).toBeTruthy()

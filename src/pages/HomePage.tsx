@@ -42,6 +42,7 @@ import SearchForm from '../components/import/SearchForm'
 import SearchResults from '../components/import/SearchResults'
 import SongTray from '../components/import/SongTray'
 import HomeNotice from '../components/HomeNotice'
+import AccountDownloadNotice from '../components/AccountDownloadNotice'
 import LiveShareChip from '../components/share/LiveShareChip'
 import ChangeToast, { type ChangeNote } from '../components/share/ChangeToast'
 import {
@@ -59,6 +60,8 @@ import { UNDO_WINDOW_MS, usePendingRemoval } from '../lib/usePendingRemoval'
 import { useSongTray } from '../lib/useSongTray'
 import { useOnlineStatus } from '../lib/useOnlineStatus'
 import { useSyncState } from '../lib/useSyncState'
+import { useAccountDownload } from '../lib/useAccountDownload'
+import { retryAccountDownload } from '../lib/accountSync'
 import { OFFLINE_MESSAGE } from '../lib/offlineCopy'
 
 export default function HomePage() {
@@ -92,7 +95,9 @@ export default function HomePage() {
   const searchGenerationRef = useRef(0)
 
   const [sessions, setSessions] = useState<Session[]>([])
+  const [libraryLoaded, setLibraryLoaded] = useState(false)
   const syncState = useSyncState()
+  const accountDownload = useAccountDownload(online)
   const [recentLyrics, setRecentLyrics] = useState<RecentSharedLyrics[]>([])
   const [currentTime] = useState(() => Date.now())
   const [sharingSession, setSharingSession] = useState<Session | null>(null)
@@ -109,12 +114,21 @@ export default function HomePage() {
     if (!syncState.signedIn && showRecentlyDeleted) setShowRecentlyDeleted(false)
   }
   useEffect(() => {
+    let live = true
     const refresh = () => {
-      void sessionStore.getAllSessions().then(setSessions)
+      void sessionStore.getAllSessions().then((next) => {
+        if (!live) return
+        setSessions(next)
+        setLibraryLoaded(true)
+      })
     }
     refresh()
     void getRecentSharedLyrics().then(setRecentLyrics)
-    return sessionStore.subscribe(refresh)
+    const unsubscribe = sessionStore.subscribe(refresh)
+    return () => {
+      live = false
+      unsubscribe()
+    }
   }, [])
 
   useEffect(() => () => searchAbortRef.current?.abort(), [])
@@ -156,6 +170,12 @@ export default function HomePage() {
       ? sessions.filter((session) => session.id !== pendingSetRemoval.id)
       : sessions
   const visibleRecentLyrics = pendingLibraryClear ? [] : recentLyrics
+  // While the account's sets are still arriving, "no sets yet" would be a guess.
+  const setsUnavailable =
+    syncState.signedIn &&
+    (accountDownload.download === 'running' ||
+      accountDownload.download === 'failed' ||
+      accountDownload.view !== 'hidden')
   const conflictSessions = visibleSessions.filter(
     (session) => syncState.conflicts.has(session.id) || syncState.deletedElsewhere.has(session.id),
   )
@@ -365,7 +385,7 @@ export default function HomePage() {
               isProcessing={isProcessing}
               disabled={!online}
               error={generalError}
-              submitLabel="Extract and open session"
+              submitLabel="Extract and open set"
               processingLabel="Extracting songs"
               linkCount={splitUrls(inputText).length}
               className="[&_.ui-field]:bg-[var(--ui-surface-flat)]!"
@@ -462,10 +482,10 @@ export default function HomePage() {
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold tracking-[-0.02em] text-[var(--ui-text)]">
-              Recent sessions
+              Recent sets
             </h2>
             <p className="mt-1 text-xs text-[var(--ui-text-muted)]">
-              Sessions are saved locally within your browser.
+              Sets are saved locally within your browser.
             </p>
           </div>
           {(syncState.signedIn || visibleSessions.length > 0 || visibleRecentLyrics.length > 0) && (
@@ -538,16 +558,20 @@ export default function HomePage() {
           </StatusBanner>
         )}
 
+        <AccountDownloadNotice view={accountDownload.view} onRetry={retryAccountDownload} />
+
         {visibleSessions.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-5 py-10 text-center">
-            <span className="bg-ui-accent/10 text-ui-accent-strong mb-3 flex h-10 w-10 items-center justify-center rounded-full">
-              <ListMusic size={19} />
-            </span>
-            <p className="text-sm font-semibold text-[var(--ui-text)]">No saved sessions yet</p>
-            <p className="mt-1 text-xs text-[var(--ui-text-muted)]">
-              Your next setlist will appear here.
-            </p>
-          </div>
+          libraryLoaded && !setsUnavailable ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-5 py-10 text-center">
+              <span className="bg-ui-accent/10 text-ui-accent-strong mb-3 flex h-10 w-10 items-center justify-center rounded-full">
+                <ListMusic size={19} />
+              </span>
+              <p className="text-sm font-semibold text-[var(--ui-text)]">No saved sets yet</p>
+              <p className="mt-1 text-xs text-[var(--ui-text-muted)]">
+                Your next setlist will appear here.
+              </p>
+            </div>
+          ) : null
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {visibleSessions.map((session) => (
@@ -627,7 +651,7 @@ export default function HomePage() {
                     </IconButton>
                   )}
                   <IconButton
-                    label="Delete session"
+                    label="Delete set"
                     variant="danger"
                     onClick={(e) => {
                       e.stopPropagation()
@@ -801,7 +825,7 @@ export default function HomePage() {
         open={confirmingClearLibrary}
         onClose={() => setConfirmingClearLibrary(false)}
         title="Clear cache?"
-        description="Clear all cached songs, sessions, and recent lyrics? You can undo for 5 seconds."
+        description="Clear all cached songs, sets, and recent lyrics? You can undo for 5 seconds."
         confirmLabel="Clear cache"
         destructive
         onConfirm={confirmClearLibrary}
