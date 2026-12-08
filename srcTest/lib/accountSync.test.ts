@@ -2319,4 +2319,123 @@ describe('account download status', () => {
 
     expect(h.downloads.at(-1)).toEqual({ status: 'idle', startedAt: null })
   })
+
+  it('keeps the download idle if sign-in setup fails after sign-out', async () => {
+    const h = createHarness()
+    const engine = h.startEngine()
+    let rejectOutbox: (error: unknown) => void = () => {}
+    vi.spyOn(h.kv, 'get').mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectOutbox = reject
+        }),
+    )
+
+    const signingIn = h.signIn()
+    await Promise.resolve()
+    await h.deps.signOut()
+    rejectOutbox(new Error('IndexedDB unavailable'))
+    await signingIn
+    await engine.idle()
+
+    expect(h.downloads.at(-1)).toEqual({ status: 'idle', startedAt: null })
+  })
+
+  it('completes sign-in setup on retryDownload when initial setup failed early', async () => {
+    const h = createHarness()
+    h.cache.songs.set(song('a').sourceUrl, song('a'))
+    const engine = h.startEngine()
+    vi.spyOn(h.store, 'getAllSessions').mockRejectedValueOnce(new Error('IndexedDB busy'))
+
+    await h.signIn()
+
+    expect(h.downloads.at(-1)?.status).toBe('failed')
+    expect(h.fire.subscribes).toBe(0)
+
+    engine.retryDownload()
+    await engine.idle()
+
+    expect(h.fire.subscribes).toBe(1)
+    h.fire.settle()
+    expect(h.downloads.at(-1)?.status).toBe('settled')
+
+    await h.store.createSession([item('a')], 'Local after retry')
+    await engine.idle()
+    await engine.flush()
+    expect(h.fire.writes.length).toBeGreaterThan(0)
+  })
+
+  it('ignores late writes from an earlier download after retryDownload', async () => {
+    const oldSong = song('a')
+    const newSong = song('b')
+    const oldHash = await hashSong(oldSong)
+    const newHash = await hashSong(newSong)
+    const gates = new Map<string, Promise<void>>()
+    class PerSongGatedFirestore extends FakeFirestore {
+      override async getSong(uid: string, contentHash: string) {
+        const gate = gates.get(contentHash)
+        if (gate) await gate
+        return super.getSong(uid, contentHash)
+      }
+    }
+    const fire = new PerSongGatedFirestore()
+    const h = createHarness(fire)
+    const engine = h.startEngine()
+    await h.signIn()
+
+    let releaseOld = () => {}
+    gates.set(
+      oldHash,
+      new Promise<void>((resolve) => {
+        releaseOld = resolve
+      }),
+    )
+    fire.pushRemote(
+      'set-old',
+      remoteDoc(
+        {
+          name: 'Old set',
+          createdAt: 0,
+          songs: [
+            { entryId: 'e-old', url: oldSong.sourceUrl, title: oldSong.title, contentHash: oldHash },
+          ],
+        },
+        1,
+      ),
+    )
+
+    let releaseNew = () => {}
+    gates.set(
+      newHash,
+      new Promise<void>((resolve) => {
+        releaseNew = resolve
+      }),
+    )
+    engine.retryDownload()
+    fire.pushRemote(
+      'set-new',
+      remoteDoc(
+        {
+          name: 'New set',
+          createdAt: 0,
+          songs: [
+            { entryId: 'e-new', url: newSong.sourceUrl, title: newSong.title, contentHash: newHash },
+          ],
+        },
+        1,
+      ),
+    )
+    fire.settle()
+
+    releaseOld()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(h.downloads.at(-1)?.status).toBe('running')
+
+    releaseNew()
+    await engine.idle()
+
+    expect(h.downloads.at(-1)?.status).toBe('settled')
+  })
 })

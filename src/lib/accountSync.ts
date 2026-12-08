@@ -285,6 +285,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
   let suppressSongEvents = 0
   let lastStatus: SyncStatus | undefined
   let downloadPhase: DownloadStatus = 'idle'
+  let downloadToken = 0
   let downloadInFlight = 0
   let sawServerSnapshot = false
 
@@ -355,6 +356,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
   }
 
   function beginDownload(): void {
+    downloadToken += 1
     downloadInFlight = 0
     sawServerSnapshot = false
     publishDownload('running')
@@ -373,6 +375,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
   }
 
   function handleRemoteChange(setId: string, snapshot: RemoteSetSnapshot | null): void {
+    const activeDownload = downloadToken
     downloadInFlight += 1
     void track(
       applyRemoteSnapshot(setId, snapshot)
@@ -380,6 +383,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
           console.warn(`[account-sync] remote change failed for ${setId}`, error)
         })
         .finally(() => {
+          if (downloadToken !== activeDownload) return
           downloadInFlight = Math.max(0, downloadInFlight - 1)
           finishDownloadIfReady()
         }),
@@ -388,7 +392,6 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
 
   function subscribeRemote(uid: string, token: number): void {
     stopSnapshot?.()
-    beginDownload()
     stopSnapshot = deps.firestore.subscribeSets(
       uid,
       (setId, snapshot) => {
@@ -1121,6 +1124,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     for (const handle of retryTimers.values()) deps.timers.clearTimeout(handle)
     retryTimers.clear()
     retryCounts.clear()
+    downloadToken += 1
     downloadInFlight = 0
     sawServerSnapshot = false
     if (downloadPhase !== 'idle') publishDownload('idle')
@@ -1146,6 +1150,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     void track(
       startForUser(next, token).catch((error) => {
         console.warn('[account-sync] sign-in setup failed', error)
+        if (userToken !== token) return
         failDownload(error)
       }),
     )
@@ -1523,6 +1528,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
       void track(
         startForUser(currentUser, token).catch((error) => {
           console.warn('[account-sync] could not resume syncing after a failed delete', error)
+          if (userToken !== token) return
           failDownload(error)
         }),
       )
@@ -1578,6 +1584,18 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     retryDownload() {
       const currentUser = user
       if (!currentUser) return
+      if (!stopStore) {
+        const token = userToken
+        void track(
+          startForUser(currentUser, token).catch((error) => {
+            console.warn('[account-sync] sign-in setup failed', error)
+            if (userToken !== token) return
+            failDownload(error)
+          }),
+        )
+        return
+      }
+      beginDownload()
       subscribeRemote(currentUser.uid, userToken)
     },
     applyPendingRemote: applyPendingRemoteNow,
@@ -1737,6 +1755,7 @@ export function createFirestoreAdapter(): AccountFirestore {
           else unsubscribe = off
         })
         .catch((error) => {
+          if (stopped) return
           events?.onError?.(error)
         })
       return () => {
