@@ -401,4 +401,88 @@ describe('HomePage account download', () => {
     expect(await screen.findByText('No saved sets yet')).toBeTruthy()
     expect(screen.queryByText('Syncing your sets…')).toBeNull()
   })
+
+  it('shows the offline message and hides the empty state when offline during download', async () => {
+    sync.setSignedIn(true)
+    mockSessions([])
+    setDownloadStatus('running', Date.now())
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+    await act(async () => {})
+    act(() => {
+      window.dispatchEvent(new Event('offline'))
+    })
+
+    expect(
+      screen.getByText("You're offline. Your sets will load when you reconnect."),
+    ).toBeTruthy()
+    expect(screen.queryByText('No saved sets yet')).toBeNull()
+  })
+
+  it('keeps the empty state hidden during the 500ms floor after settling', async () => {
+    sync.setSignedIn(true)
+    mockSessions([])
+    setDownloadStatus('running', Date.now())
+    vi.useFakeTimers()
+    try {
+      render(
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>,
+      )
+      await act(async () => {})
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350)
+      })
+      expect(screen.getByText('Syncing your sets…')).toBeTruthy()
+
+      act(() => {
+        setDownloadStatus('settled')
+      })
+      expect(screen.getByText('Syncing your sets…')).toBeTruthy()
+      expect(screen.queryByText('No saved sets yet')).toBeNull()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(screen.queryByText('Syncing your sets…')).toBeNull()
+      expect(screen.getByText('No saved sets yet')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hides the syncing notice immediately when the user signs out', async () => {
+    sync.setSignedIn(true)
+    mockSessions([])
+    setDownloadStatus('running', Date.now())
+    vi.useFakeTimers()
+    try {
+      render(
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>,
+      )
+      await act(async () => {})
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350)
+      })
+      expect(screen.getByText('Syncing your sets…')).toBeTruthy()
+
+      act(() => {
+        sync.setSignedIn(false)
+        setDownloadStatus('idle')
+      })
+      expect(screen.queryByText('Syncing your sets…')).toBeNull()
+      expect(screen.getByText('No saved sets yet')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

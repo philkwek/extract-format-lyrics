@@ -55,7 +55,7 @@ export function useAccountDownload(online: boolean): {
   if (download === 'failed') view = 'failed'
   else if (running && !online) view = 'offline'
   else if (running) view = shown ? (slow ? 'slow' : 'syncing') : 'hidden'
-  else if (shown) view = 'syncing'
+  else if (shown && download === 'settled') view = 'syncing'
 
   return { view, download }
 }

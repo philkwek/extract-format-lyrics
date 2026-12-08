@@ -173,7 +173,9 @@ export default function HomePage() {
   // While the account's sets are still arriving, "no sets yet" would be a guess.
   const setsUnavailable =
     syncState.signedIn &&
-    (accountDownload.download === 'running' || accountDownload.download === 'failed')
+    (accountDownload.download === 'running' ||
+      accountDownload.download === 'failed' ||
+      accountDownload.view !== 'hidden')
   const conflictSessions = visibleSessions.filter(
     (session) => syncState.conflicts.has(session.id) || syncState.deletedElsewhere.has(session.id),
   )
