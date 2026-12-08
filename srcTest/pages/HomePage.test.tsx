@@ -170,7 +170,7 @@ describe('HomePage set card actions', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.click(await screen.findByLabelText('Delete session'))
+    fireEvent.click(await screen.findByLabelText('Delete set'))
     expect(del).not.toHaveBeenCalled()
     expect(
       await screen.findByText('"Normal" will be deleted. You can undo for 5 seconds.'),
@@ -193,7 +193,7 @@ describe('HomePage set card actions', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.click(await screen.findByLabelText('Delete session'))
+    fireEvent.click(await screen.findByLabelText('Delete set'))
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(del).not.toHaveBeenCalled()
   })
@@ -246,7 +246,7 @@ describe('HomePage undoable set deletion', () => {
         <HomePage />
       </MemoryRouter>,
     )
-    fireEvent.click(await screen.findByLabelText('Delete session'))
+    fireEvent.click(await screen.findByLabelText('Delete set'))
     await screen.findByRole('heading', { name: 'Delete this set?' })
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))

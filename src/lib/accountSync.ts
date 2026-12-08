@@ -20,7 +20,7 @@ import {
 } from './setMerge'
 import { normalizeSongUrl, songCache } from './songCache'
 import { sessionStore, type Session, type SessionChangeEvent } from './sessionStore'
-import { setSyncStatus, type SyncStatus } from './syncStatus'
+import { setDownloadStatus, setSyncStatus, type DownloadStatus, type SyncStatus } from './syncStatus'
 
 export interface SetConflict {
   /** Side-by-side comparison rows for the conflict dialog. */
@@ -102,6 +102,7 @@ export interface AccountFirestore {
   subscribeSets(
     uid: string,
     onChange: (setId: string, snapshot: RemoteSetSnapshot | null) => void,
+    events?: { onSettled?: () => void; onError?: (error: unknown) => void },
   ): () => void
   listDeletedSets(
     uid: string,
@@ -147,6 +148,7 @@ export interface AccountSyncDeps {
   hashSong: (song: Song) => Promise<string>
   now: () => number
   setStatus: (status: SyncStatus) => void
+  setDownloadStatus: (status: DownloadStatus, startedAt: number | null) => void
   getIdToken: () => Promise<string>
   deleteAccount: (idToken: string) => Promise<void>
   signOut: () => Promise<unknown>
@@ -201,6 +203,7 @@ export interface AccountSync {
   getSyncState(): SyncState
   subscribeSyncState(listener: (state: SyncState) => void): () => void
   setOpenSet(setId: string | null): void
+  retryDownload(): void
   applyPendingRemote(setId: string): Promise<void>
   resolveConflict(setId: string, choice: 'keep-local' | 'use-remote'): Promise<void>
   keepDeletedCopy(setId: string): Promise<string>
@@ -281,6 +284,9 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
   let openSetId: string | null = null
   let suppressSongEvents = 0
   let lastStatus: SyncStatus | undefined
+  let downloadPhase: DownloadStatus = 'idle'
+  let downloadInFlight = 0
+  let sawServerSnapshot = false
 
   const listeners = new Set<(state: SyncState) => void>()
   let state: SyncState = EMPTY
@@ -340,6 +346,67 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
       lastStatus = next
       deps.setStatus(next)
     }
+  }
+
+  /** Reports the download of the account's sets, so the Sets page can say what is happening. */
+  function publishDownload(next: DownloadStatus): void {
+    downloadPhase = next
+    deps.setDownloadStatus(next, next === 'running' ? deps.now() : null)
+  }
+
+  function beginDownload(): void {
+    downloadInFlight = 0
+    sawServerSnapshot = false
+    publishDownload('running')
+  }
+
+  /** Done means the first server snapshot arrived and its sets are on the device. */
+  function finishDownloadIfReady(): void {
+    if (!sawServerSnapshot || downloadInFlight > 0 || downloadPhase !== 'running') return
+    publishDownload('settled')
+  }
+
+  function failDownload(error: unknown): void {
+    if (downloadPhase === 'settled') return
+    console.warn('[account-sync] set listener failed', error)
+    publishDownload('failed')
+  }
+
+  function handleRemoteChange(setId: string, snapshot: RemoteSetSnapshot | null): void {
+    downloadInFlight += 1
+    void track(
+      applyRemoteSnapshot(setId, snapshot)
+        .catch((error) => {
+          console.warn(`[account-sync] remote change failed for ${setId}`, error)
+        })
+        .finally(() => {
+          downloadInFlight = Math.max(0, downloadInFlight - 1)
+          finishDownloadIfReady()
+        }),
+    )
+  }
+
+  function subscribeRemote(uid: string, token: number): void {
+    stopSnapshot?.()
+    beginDownload()
+    stopSnapshot = deps.firestore.subscribeSets(
+      uid,
+      (setId, snapshot) => {
+        if (userToken !== token) return
+        handleRemoteChange(setId, snapshot)
+      },
+      {
+        onSettled: () => {
+          if (userToken !== token) return
+          sawServerSnapshot = true
+          finishDownloadIfReady()
+        },
+        onError: (error) => {
+          if (userToken !== token) return
+          failDownload(error)
+        },
+      },
+    )
   }
 
   function saveOutbox(): Promise<void> {
@@ -992,6 +1059,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
 
   async function startForUser(next: AccountUser, token: number): Promise<void> {
     const uid = next.uid
+    beginDownload()
     await refreshOutbox()
     if (userToken !== token) return
 
@@ -1034,14 +1102,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
 
     stopStore = deps.store.subscribe(handleEvent)
     stopSongs = deps.songCache.subscribe(handleSongSaved)
-    stopSnapshot = deps.firestore.subscribeSets(uid, (setId, snapshot) => {
-      if (userToken !== token) return
-      void track(
-        applyRemoteSnapshot(setId, snapshot).catch((error) => {
-          console.warn(`[account-sync] remote change failed for ${setId}`, error)
-        }),
-      )
-    })
+    subscribeRemote(uid, token)
 
     publishState()
     refreshStatus()
@@ -1060,6 +1121,9 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     for (const handle of retryTimers.values()) deps.timers.clearTimeout(handle)
     retryTimers.clear()
     retryCounts.clear()
+    downloadInFlight = 0
+    sawServerSnapshot = false
+    if (downloadPhase !== 'idle') publishDownload('idle')
   }
 
   function resetState(): void {
@@ -1082,6 +1146,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     void track(
       startForUser(next, token).catch((error) => {
         console.warn('[account-sync] sign-in setup failed', error)
+        failDownload(error)
       }),
     )
   }
@@ -1458,6 +1523,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
       void track(
         startForUser(currentUser, token).catch((error) => {
           console.warn('[account-sync] could not resume syncing after a failed delete', error)
+          failDownload(error)
         }),
       )
     }
@@ -1508,6 +1574,11 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     },
     setOpenSet(setId) {
       openSetId = setId
+    },
+    retryDownload() {
+      const currentUser = user
+      if (!currentUser) return
+      subscribeRemote(currentUser.uid, userToken)
     },
     applyPendingRemote: applyPendingRemoteNow,
     resolveConflict: resolveConflictNow,
@@ -1632,8 +1703,9 @@ export function createFirestoreAdapter(): AccountFirestore {
       })
     },
 
-    subscribeSets(uid, onChange) {
+    subscribeSets(uid, onChange, events) {
       let stopped = false
+      let sawServer = false
       let unsubscribe: (() => void) | undefined
       void loadFirestore()
         .then((fs) => {
@@ -1650,16 +1722,22 @@ export function createFirestoreAdapter(): AccountFirestore {
                   )
                 }
               }
+              // The first server snapshot is the end of the download, not a cache replay.
+              // Settle after its sets are handed over, so the count includes them.
+              if (!sawServer && !snapshot.metadata.fromCache) {
+                sawServer = true
+                events?.onSettled?.()
+              }
             },
             (error) => {
-              console.warn('[account-sync] set listener failed', error)
+              events?.onError?.(error)
             },
           )
           if (stopped) off()
           else unsubscribe = off
         })
         .catch((error) => {
-          console.warn('[account-sync] could not start the set listener', error)
+          events?.onError?.(error)
         })
       return () => {
         stopped = true
@@ -1707,6 +1785,7 @@ function createDefaultSync(): AccountSync {
     hashSong: (song) => hashLiveSongContent({ song }),
     now: () => Date.now(),
     setStatus: setSyncStatus,
+    setDownloadStatus,
     getIdToken,
     deleteAccount: deleteAccountApi,
     signOut: signOutAuth,
@@ -1744,6 +1823,11 @@ export function subscribeSyncState(listener: (state: SyncState) => void): () => 
 /** Tells the engine which set is on screen, so remote changes to it wait for **Update set**. */
 export function setOpenSet(setId: string | null): void {
   defaultSync?.setOpenSet(setId)
+}
+
+/** **Try again** after the account's sets could not be loaded. */
+export function retryAccountDownload(): void {
+  defaultSync?.retryDownload()
 }
 
 /** Applies the waiting account version of an open set (**Update set**). */

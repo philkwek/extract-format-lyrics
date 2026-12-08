@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router-dom'
 import HomePage from '../../src/pages/HomePage'
 import * as sessionStoreModule from '../../src/lib/sessionStore'
+import { setDownloadStatus } from '../../src/lib/syncStatus'
 
 const sync = vi.hoisted(() => {
   let state = {
@@ -46,6 +47,7 @@ const sync = vi.hoisted(() => {
     },
     listRecentlyDeleted: vi.fn(async () => []),
     restoreDeletedSet: vi.fn(),
+    retryAccountDownload: vi.fn(),
     AccountOfflineError: class AccountOfflineError extends Error {},
   }
 })
@@ -60,6 +62,7 @@ vi.mock('../../src/lib/accountSync', () => ({
   dismissDeleted: vi.fn(),
   listRecentlyDeleted: sync.listRecentlyDeleted,
   restoreDeletedSet: sync.restoreDeletedSet,
+  retryAccountDownload: sync.retryAccountDownload,
   AccountOfflineError: sync.AccountOfflineError,
 }))
 
@@ -93,6 +96,7 @@ function mockSessions(sessions: Array<{ id: string; name: string }>) {
 
 beforeEach(() => {
   sync.reset()
+  setDownloadStatus('idle')
 })
 
 afterEach(() => {
@@ -299,7 +303,7 @@ describe('HomePage Recently deleted', () => {
       })
       expect(screen.getByRole('link', { name: /Sunday Set/ })).toBeTruthy()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Delete session' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Delete set' }))
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
 
@@ -311,5 +315,90 @@ describe('HomePage Recently deleted', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('HomePage account download', () => {
+  it('hides "no sets" and says it is syncing while the first download runs', async () => {
+    sync.setSignedIn(true)
+    mockSessions([])
+    setDownloadStatus('running', Date.now())
+    vi.useFakeTimers()
+    try {
+      render(
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>,
+      )
+      await act(async () => {})
+
+      expect(screen.queryByText('No saved sets yet')).toBeNull()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350)
+      })
+
+      expect(screen.getByText('Syncing your sets…')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says the download is slow after ten seconds', async () => {
+    sync.setSignedIn(true)
+    mockSessions([])
+    setDownloadStatus('running', Date.now() - 10_000)
+    vi.useFakeTimers()
+    try {
+      render(
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>,
+      )
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350)
+      })
+
+      expect(
+        screen.getByText('Still syncing your sets — this is slow on this connection.'),
+      ).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('replaces the empty state with Try again when the download fails', async () => {
+    sync.setSignedIn(true)
+    mockSessions([])
+    setDownloadStatus('failed')
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText("Couldn't load your sets from your account.")).toBeTruthy()
+    expect(screen.queryByText('No saved sets yet')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(sync.retryAccountDownload).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the empty state once the download has settled', async () => {
+    sync.setSignedIn(true)
+    mockSessions([])
+    setDownloadStatus('settled')
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('No saved sets yet')).toBeTruthy()
+    expect(screen.queryByText('Syncing your sets…')).toBeNull()
   })
 })

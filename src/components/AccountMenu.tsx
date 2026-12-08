@@ -14,6 +14,7 @@ import {
 } from '../lib/auth'
 import { deleteAccount } from '../lib/accountSync'
 import { trackEvent } from '../lib/analytics'
+import { useSyncStatus } from '../lib/useSyncStatus'
 
 export default function AccountMenu() {
   const [user, setUser] = useState<AccountUser | null | undefined>(undefined)
@@ -26,6 +27,7 @@ export default function AccountMenu() {
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const emailId = useId()
+  const syncStatus = useSyncStatus()
 
   useEffect(() => onUser(setUser), [])
 
@@ -177,6 +179,12 @@ export default function AccountMenu() {
                     {user.email ?? 'Your account'}
                   </span>
                 </div>
+                {syncStatus.download === 'running' && (
+                  <p role="status" className="text-ui-text-muted flex items-center gap-2 text-sm">
+                    <span className="ui-spinner" aria-hidden="true" />
+                    Syncing your sets…
+                  </p>
+                )}
                 {error && <StatusBanner tone="error">{error}</StatusBanner>}
                 <div className="flex flex-wrap justify-center gap-2.5">
                   <Button
