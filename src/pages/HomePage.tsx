@@ -22,6 +22,7 @@ import {
   upsertSearchSource,
 } from '../lib/searchResults'
 import { sessionStore, sessionPath, type Session } from '../lib/sessionStore'
+import { getSetSort, saveSetSort, setSortTime, sortSets, type SetSort } from '../lib/setSort'
 import {
   importSources,
   parsePastedSources,
@@ -49,6 +50,7 @@ import {
   Button,
   ConfirmDialog,
   IconButton,
+  ListboxSelect,
   LivePill,
   SegmentedControl,
   StatusBanner,
@@ -63,6 +65,19 @@ import { useSyncState } from '../lib/useSyncState'
 import { useAccountDownload } from '../lib/useAccountDownload'
 import { retryAccountDownload } from '../lib/accountSync'
 import { OFFLINE_MESSAGE } from '../lib/offlineCopy'
+
+/** The word for the time shown on a card, matching the date that sort actually uses. */
+function sortTimeLabel(session: Session, sort: SetSort): string {
+  if (sort === 'opened' && session.openedAt !== undefined) return 'Opened'
+  if (sort !== 'created' && session.updatedAt !== undefined) return 'Edited'
+  return 'Created'
+}
+
+const setSortOptions: Array<{ value: SetSort; label: string }> = [
+  { value: 'opened', label: 'Recently opened' },
+  { value: 'edited', label: 'Recently edited' },
+  { value: 'created', label: 'Date created' },
+]
 
 export default function HomePage() {
   useSeo({
@@ -95,6 +110,11 @@ export default function HomePage() {
   const searchGenerationRef = useRef(0)
 
   const [sessions, setSessions] = useState<Session[]>([])
+  const [setSort, setSetSortState] = useState<SetSort>(getSetSort)
+  const handleSetSortChange = (next: SetSort) => {
+    setSetSortState(next)
+    saveSetSort(next)
+  }
   const [libraryLoaded, setLibraryLoaded] = useState(false)
   const syncState = useSyncState()
   const accountDownload = useAccountDownload(online)
@@ -170,6 +190,7 @@ export default function HomePage() {
       ? sessions.filter((session) => session.id !== pendingSetRemoval.id)
       : sessions
   const visibleRecentLyrics = pendingLibraryClear ? [] : recentLyrics
+  const sortedSessions = sortSets(visibleSessions, setSort)
   // While the account's sets are still arriving, "no sets yet" would be a guess.
   const setsUnavailable =
     syncState.signedIn &&
@@ -560,6 +581,20 @@ export default function HomePage() {
 
         <AccountDownloadNotice view={accountDownload.view} onRetry={retryAccountDownload} />
 
+        {visibleSessions.length >= 2 && (
+          <div className="mb-4 flex justify-end">
+            <ListboxSelect
+              ariaLabel="Sort sets"
+              prefix="Sort by"
+              display={setSortOptions.find((option) => option.value === setSort)?.label}
+              value={setSort}
+              options={setSortOptions}
+              onChange={handleSetSortChange}
+              align="right"
+            />
+          </div>
+        )}
+
         {visibleSessions.length === 0 ? (
           libraryLoaded && !setsUnavailable ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-5 py-10 text-center">
@@ -574,7 +609,7 @@ export default function HomePage() {
           ) : null
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleSessions.map((session) => (
+            {sortedSessions.map((session) => (
               <article
                 key={session.id}
                 onClick={() => navigate(sessionPath(session))}
@@ -617,8 +652,8 @@ export default function HomePage() {
                     <LiveShareChip sessionId={session.id} className="mt-1" />
                   )}
                   <p className="mt-1 text-xs text-[var(--ui-text-muted)]">
-                    {songCount(session.songs.length)} ·{' '}
-                    {new Date(session.createdAt).toLocaleDateString([], {
+                    {songCount(session.songs.length)} · {sortTimeLabel(session, setSort)}{' '}
+                    {new Date(setSortTime(session, setSort)).toLocaleDateString([], {
                       month: 'short',
                       day: 'numeric',
                       hour: '2-digit',

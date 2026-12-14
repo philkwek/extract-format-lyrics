@@ -79,6 +79,8 @@ export interface RemoteSetSnapshot {
   data: string
   songCount: number
   updatedAt: number
+  /** When the set was last opened on any device. Never part of a content edit. */
+  openedAt?: number
   deletedAt?: number | null
 }
 
@@ -94,6 +96,8 @@ export interface AccountFirestore {
   getSong(uid: string, contentHash: string): Promise<Song | null>
   ensureSong(uid: string, contentHash: string, song: Song): Promise<void>
   getSetCount(uid: string): Promise<number>
+  /** Records an open without touching the set's revision or content. */
+  touchOpened(uid: string, setId: string, openedAt: number): Promise<void>
   transactSet<T>(
     uid: string,
     setId: string,
@@ -115,6 +119,7 @@ export interface AccountSyncStore {
   getAllSessions(): Promise<Session[]>
   getSession(id: string): Promise<Session | null>
   applyRemote(session: Session): Promise<void>
+  applyRemoteOpened(id: string, openedAt: number): Promise<void>
   removeRemote(id: string): Promise<void>
   setAccountUid(id: string, uid: string | undefined): Promise<void>
   createSetCopy(session: Session, options?: { accountUid?: string }): Promise<Session>
@@ -169,6 +174,7 @@ interface PendingRecord {
   remote: SyncedSet
   rev: number
   updatedAt: number
+  openedAt?: number
 }
 
 type BuildResult =
@@ -239,13 +245,20 @@ function parseSynced(data: string): SyncedSet {
   return { name: parsed.name, createdAt: parsed.createdAt, songs: parsed.songs }
 }
 
-function toSession(synced: SyncedSet, id: string, uid: string, updatedAt?: number): Session {
+function toSession(
+  synced: SyncedSet,
+  id: string,
+  uid: string,
+  updatedAt?: number,
+  openedAt?: number,
+): Session {
   return {
     id,
     name: synced.name,
     createdAt: synced.createdAt,
     songs: synced.songs,
     updatedAt,
+    ...(openedAt !== undefined ? { openedAt } : {}),
     accountUid: uid,
   }
 }
@@ -565,12 +578,14 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     rev: number,
     updatedAt: number,
     deletedAt?: number,
+    openedAt?: number,
   ): RemoteSetSnapshot {
     return {
       rev,
       data: JSON.stringify(synced),
       songCount: synced.songs.length,
       updatedAt,
+      ...(openedAt !== undefined ? { openedAt } : {}),
       ...(deletedAt !== undefined ? { deletedAt } : {}),
     }
   }
@@ -613,7 +628,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
             return { write: null, outcome: { kind: 'skip' } }
           }
           return {
-            write: remoteWrite(built.synced, 1, updatedAt),
+            write: remoteWrite(built.synced, 1, updatedAt, undefined, session.openedAt),
             countDelta: 1,
             outcome: { kind: 'written', rev: 1, synced: built.synced },
           }
@@ -638,7 +653,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
         }
 
         return {
-          write: remoteWrite(built.synced, current.rev + 1, updatedAt),
+          write: remoteWrite(built.synced, current.rev + 1, updatedAt, undefined, session.openedAt),
           outcome: { kind: 'written', rev: current.rev + 1, synced: built.synced },
         }
       },
@@ -862,12 +877,14 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     rev: number,
     updatedAt: number,
     waitForOpenSet: boolean,
+    openedAt?: number,
   ): Promise<void> {
     if (sameSyncedSet(built.synced, remote)) {
       if (conflicts.has(setId)) await clearConflict(setId)
       await saveBase(setId, { rev, synced: remote })
       pendingRemote.delete(setId)
       deletedElsewhere.delete(setId)
+      if (openedAt !== undefined) await deps.store.applyRemoteOpened(setId, openedAt)
       if (!dirtyTimers.has(setId)) {
         await removeFromOutbox(setId)
       }
@@ -897,7 +914,12 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     if (conflicts.has(setId)) await clearConflict(setId)
 
     if (waitForOpenSet && openSetId === setId) {
-      pendingRemote.set(setId, { remote, rev, updatedAt })
+      pendingRemote.set(setId, {
+        remote,
+        rev,
+        updatedAt,
+        ...(openedAt !== undefined ? { openedAt } : {}),
+      })
       publishState()
       refreshStatus()
       return
@@ -908,7 +930,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     await fetchRemoteSongs(uid, applied)
     if (user?.uid !== uid) return
     await deps.store.applyRemote(
-      toSession(applied, setId, uid, localChanged ? session.updatedAt : updatedAt),
+      toSession(applied, setId, uid, localChanged ? session.updatedAt : updatedAt, openedAt),
     )
     await saveBase(setId, { rev, synced: remote })
     pendingRemote.delete(setId)
@@ -942,7 +964,13 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
         await handleGone(setId, base, false)
         return
       }
-      if (base && snapshot.rev <= base.rev) return
+      if (base && snapshot.rev <= base.rev) {
+        // An open stamp moves without a new rev; apply it without touching anything else.
+        if (snapshot.rev === base.rev && session && snapshot.openedAt !== undefined) {
+          await deps.store.applyRemoteOpened(setId, snapshot.openedAt)
+        }
+        return
+      }
 
       let remote: SyncedSet
       try {
@@ -964,7 +992,9 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
         pendingRemote.delete(setId)
         deletedElsewhere.delete(setId)
         await clearConflict(setId)
-        await deps.store.applyRemote(toSession(remote, setId, uid, snapshot.updatedAt))
+        await deps.store.applyRemote(
+          toSession(remote, setId, uid, snapshot.updatedAt, snapshot.openedAt),
+        )
         await saveBase(setId, { rev: snapshot.rev, synced: remote })
         if (!dirtyTimers.has(setId)) {
           await removeFromOutbox(setId)
@@ -990,6 +1020,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
         snapshot.rev,
         snapshot.updatedAt,
         true,
+        snapshot.openedAt,
       )
     })
   }
@@ -1021,6 +1052,17 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
       return
     }
     if (session.accountUid !== currentUser.uid) return
+    if (event.type === 'opened') {
+      const openedAt = session.openedAt
+      if (openedAt !== undefined && deps.online()) {
+        void track(
+          deps.firestore.touchOpened(currentUser.uid, session.id, openedAt).catch((error) => {
+            console.warn(`[account-sync] open stamp failed for ${session.id}`, error)
+          }),
+        )
+      }
+      return
+    }
     markDirty(session.id)
   }
 
@@ -1173,7 +1215,9 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
       if (!session) {
         await fetchRemoteSongs(uid, pending.remote)
         if (user?.uid !== uid) return
-        await deps.store.applyRemote(toSession(pending.remote, setId, uid, pending.updatedAt))
+        await deps.store.applyRemote(
+          toSession(pending.remote, setId, uid, pending.updatedAt, pending.openedAt),
+        )
         await saveBase(setId, { rev: pending.rev, synced: pending.remote })
         pendingRemote.delete(setId)
         publishState()
@@ -1199,6 +1243,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
         pending.rev,
         pending.updatedAt,
         false,
+        pending.openedAt,
       )
     })
   }
@@ -1268,7 +1313,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
               if (!current) {
                 if (setCount >= ACCOUNT_MAX_SETS) return { write: null, outcome: null }
                 return {
-                  write: remoteWrite(built.synced, 1, updatedAt),
+                  write: remoteWrite(built.synced, 1, updatedAt, undefined, session.openedAt),
                   countDelta: 1,
                   outcome: { kind: 'written', rev: 1 },
                 }
@@ -1280,7 +1325,13 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
                 return { write: null, outcome: { kind: 'behind', snapshot: current } }
               }
               return {
-                write: remoteWrite(built.synced, current.rev + 1, updatedAt),
+                write: remoteWrite(
+                  built.synced,
+                  current.rev + 1,
+                  updatedAt,
+                  undefined,
+                  session.openedAt,
+                ),
                 outcome: { kind: 'written', rev: current.rev + 1 },
               }
             })
@@ -1318,7 +1369,9 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
       const remote = parseSynced(lockResult.snapshot.data)
       await fetchRemoteSongs(uid, remote)
       if (user?.uid !== uid) return
-      await deps.store.applyRemote(toSession(remote, setId, uid, lockResult.snapshot.updatedAt))
+      await deps.store.applyRemote(
+        toSession(remote, setId, uid, lockResult.snapshot.updatedAt, lockResult.snapshot.openedAt),
+      )
       await recordConflict(
         setId,
         remote,
@@ -1623,6 +1676,7 @@ function snapshotFromData(data: Record<string, unknown>): RemoteSetSnapshot {
     data: String(data.data ?? ''),
     songCount: Number(data.songCount ?? 0),
     updatedAt: Number(data.updatedAt ?? 0),
+    ...(typeof data.openedAt === 'number' ? { openedAt: data.openedAt } : {}),
     deletedAt: deletedAtMs,
   }
 }
@@ -1677,6 +1731,11 @@ export function createFirestoreAdapter(): AccountFirestore {
       return Number((snap.data() as { setCount?: unknown }).setCount ?? 0)
     },
 
+    async touchOpened(uid, setId, openedAt) {
+      const fs = await loadFirestore()
+      await fs.updateDoc(fs.doc(fs.db as never, 'users', uid, 'sets', setId), { openedAt })
+    },
+
     async transactSet<T>(
       uid: string,
       setId: string,
@@ -1708,6 +1767,10 @@ export function createFirestoreAdapter(): AccountFirestore {
           }
           if (write.deletedAt != null) {
             payload.deletedAt = fs.Timestamp.fromMillis(write.deletedAt)
+          }
+          // A content write keeps the newest open stamp even when this device never opened it.
+          if (current?.openedAt !== undefined || write.openedAt !== undefined) {
+            payload.openedAt = Math.max(current?.openedAt ?? 0, write.openedAt ?? 0)
           }
           transaction.set(setRef, payload)
           if (decision.countDelta) {

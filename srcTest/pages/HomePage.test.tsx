@@ -330,6 +330,98 @@ describe('HomePage song tray', () => {
   })
 })
 
+describe('HomePage set sorting', () => {
+  const base = { songs: [] }
+  const sets = [
+    { ...base, id: 'a', name: 'Quiet Garden', createdAt: 300, updatedAt: 250, openedAt: 100 },
+    { ...base, id: 'b', name: 'Morning Light', createdAt: 100, updatedAt: 300, openedAt: 200 },
+    { ...base, id: 'c', name: 'Evening Praise', createdAt: 200, updatedAt: 150 },
+  ]
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.spyOn(sessionStoreModule.sessionStore, 'getAllSessions').mockResolvedValue(sets as never)
+  })
+
+  afterEach(() => localStorage.clear())
+
+  it('sorts the cards, labels the date, and saves the choice', async () => {
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('Quiet Garden')
+
+    const titles = () =>
+      screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+
+    // Default is recently opened. A set never opened yet is labelled by the date it uses.
+    expect(titles()).toEqual(['Morning Light', 'Evening Praise', 'Quiet Garden'])
+    expect(screen.getByRole('button', { name: 'Sort sets' }).textContent).toContain(
+      'Recently opened',
+    )
+    expect(screen.getByText('Quiet Garden').closest('article')?.textContent).toContain('Opened')
+    expect(screen.getByText('Evening Praise').closest('article')?.textContent).toContain('Edited')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort sets' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Date created' }))
+    expect(titles()).toEqual(['Quiet Garden', 'Evening Praise', 'Morning Light'])
+    expect(screen.getByText('Quiet Garden').closest('article')?.textContent).toContain('Created')
+    expect(localStorage.getItem('setSort')).toBe('created')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort sets' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Recently edited' }))
+    expect(titles()).toEqual(['Morning Light', 'Quiet Garden', 'Evening Praise'])
+    expect(localStorage.getItem('setSort')).toBe('edited')
+
+    cleanup()
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('Quiet Garden')
+    expect(titles()).toEqual(['Morning Light', 'Quiet Garden', 'Evening Praise'])
+  })
+
+  it('labels an unedited set Created even when sorted by Recently edited', async () => {
+    vi.mocked(sessionStoreModule.sessionStore.getAllSessions).mockResolvedValue([
+      { ...base, id: 'a', name: 'Quiet Garden', createdAt: 300, updatedAt: 250 },
+      { ...base, id: 'b', name: 'Original Set', createdAt: 100 },
+    ] as never)
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('Original Set')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort sets' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Recently edited' }))
+
+    const cardText = screen.getByText('Original Set').closest('article')?.textContent ?? ''
+    expect(cardText).toContain('Created')
+    expect(cardText).not.toContain('Edited')
+  })
+
+  it('hides the sort control when there is only one set', async () => {
+    vi.mocked(sessionStoreModule.sessionStore.getAllSessions).mockResolvedValue([
+      { ...base, id: 'a', name: 'Quiet Garden', createdAt: 1 },
+    ] as never)
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('Quiet Garden')
+    expect(screen.queryByRole('button', { name: 'Sort sets' })).toBeNull()
+  })
+})
+
 describe('HomePage native dialog replacements', () => {
   afterEach(() => {
     cleanup()

@@ -358,6 +358,8 @@ export function createSyncChannel<P>(deps: SyncChannelDeps<P>): SetLinkSync {
       return
     }
     if (deps.ignoreRemote && event.origin === 'remote') return
+    // An open stamp is not part of a set link, so there is nothing to publish.
+    if (event.type === 'opened') return
     if (!event.session) return
     const st = stateFor(sessionId)
     st.latest = event.session

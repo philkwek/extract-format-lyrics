@@ -431,6 +431,7 @@ export default function SessionPage() {
       setNotFoundId(null)
       setLoadedSessionId(null)
       setSession(s)
+      void sessionStore.markOpened(s.id)
       // Opened by legacy id: show the shareable address instead.
       if (s.publicId && sessionId !== s.publicId) {
         navigate(sessionPath(s), { replace: true, state: location.state })

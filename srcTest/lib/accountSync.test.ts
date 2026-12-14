@@ -114,6 +114,7 @@ class FakeFirestore implements AccountFirestore {
   sets = new Map<string, RemoteSetSnapshot>()
   songs = new Map<string, Song>()
   writes: { setId: string; rev: number; deleted: boolean }[] = []
+  touchCalls: { setId: string; openedAt: number }[] = []
   transactions = 0
   subscribes = 0
   online = true
@@ -135,6 +136,13 @@ class FakeFirestore implements AccountFirestore {
     return this.meta.get(uid)?.setCount ?? 0
   }
 
+  async touchOpened(_uid: string, setId: string, openedAt: number) {
+    this.touchCalls.push({ setId, openedAt })
+    const current = this.sets.get(setId)
+    if (!current) throw new Error('The set is not in the account.')
+    this.sets.set(setId, { ...current, openedAt })
+  }
+
   async transactSet<T>(
     uid: string,
     setId: string,
@@ -149,11 +157,16 @@ class FakeFirestore implements AccountFirestore {
     )
     if (decision.write) {
       const write = decision.write
+      const openedAt =
+        current?.openedAt !== undefined || write.openedAt !== undefined
+          ? Math.max(current?.openedAt ?? 0, write.openedAt ?? 0)
+          : undefined
       const doc: RemoteSetSnapshot = {
         rev: write.rev,
         data: write.data,
         songCount: write.songCount,
         updatedAt: write.updatedAt,
+        ...(openedAt !== undefined ? { openedAt } : {}),
         deletedAt: write.deletedAt ?? null,
       }
       this.sets.set(setId, doc)
@@ -2437,5 +2450,129 @@ describe('account download status', () => {
     await engine.idle()
 
     expect(h.downloads.at(-1)?.status).toBe('settled')
+  })
+})
+
+describe('account sync open stamps', () => {
+  async function signedInHarness(sessionOverrides: Partial<Session> = {}) {
+    const h = createHarness()
+    h.cache.songs.set(song('a').sourceUrl, song('a'))
+    const session = await seedSession(h.store, [item('a')], 'Sunday set', sessionOverrides)
+    const base = await syncedFrom(session, h.cache)
+    await seedBase(h, session, base)
+    const engine = h.startEngine()
+    await h.signIn()
+    return { h, session, base, engine }
+  }
+
+  it('touches the account stamp when a synced set opens', async () => {
+    const { h, session, engine } = await signedInHarness()
+
+    await h.store.markOpened(session.id, 5_000)
+    await engine.idle()
+
+    expect(h.fire.touchCalls).toEqual([{ setId: session.id, openedAt: 5_000 }])
+    expect(await h.kv.get<string[]>('syncOutbox')).toEqual([])
+    expect(h.fire.writes).toEqual([])
+    expect(h.fire.transactions).toBe(0)
+  })
+
+  it('does not touch the account again within five minutes', async () => {
+    const { h, session, engine } = await signedInHarness()
+
+    await h.store.markOpened(session.id, 5_000)
+    await h.store.markOpened(session.id, 5_000 + 4 * 60 * 1000)
+    await engine.idle()
+
+    expect(h.fire.touchCalls).toHaveLength(1)
+  })
+
+  it('ignores a touch the account rejects', async () => {
+    const { h, session, engine } = await signedInHarness()
+    h.fire.touchOpened = async () => {
+      throw new Error('permission-denied')
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await h.store.markOpened(session.id, 5_000)
+      await engine.idle()
+    } finally {
+      warn.mockRestore()
+    }
+
+    expect(h.fire.writes).toEqual([])
+    expect(await h.kv.get<string[]>('syncOutbox')).toEqual([])
+    expect((await h.store.getSession(session.id))?.openedAt).toBe(5_000)
+  })
+
+  it('takes a newer open stamp from the account without changing the set', async () => {
+    const { h, session, base, engine } = await signedInHarness({ openedAt: 3_000 })
+    const before = (await h.store.getSession(session.id))!
+
+    h.fire.pushRemote(session.id, remoteDoc(base, 1, { openedAt: 9_000 }))
+    await engine.idle()
+
+    const after = (await h.store.getSession(session.id))!
+    expect(after.openedAt).toBe(9_000)
+    expect(after.updatedAt).toBe(before.updatedAt)
+    expect(after.name).toBe(before.name)
+    expect(engine.getSyncState().conflicts.size).toBe(0)
+    expect(await h.kv.get<string[]>('syncOutbox')).toEqual([])
+    expect(h.fire.writes).toEqual([])
+    expect(h.fire.transactions).toBe(0)
+  })
+
+  it('ignores an older open stamp from the account', async () => {
+    const { h, session, base, engine } = await signedInHarness({ openedAt: 9_000 })
+
+    h.fire.pushRemote(session.id, remoteDoc(base, 1, { openedAt: 4_000 }))
+    await engine.idle()
+
+    expect((await h.store.getSession(session.id))?.openedAt).toBe(9_000)
+    expect(h.fire.transactions).toBe(0)
+  })
+
+  it('carries the open stamp on the first upload', async () => {
+    const h = createHarness()
+    h.cache.songs.set(song('a').sourceUrl, song('a'))
+    const session = await seedSession(h.store, [item('a')], 'Sunday set', { openedAt: 9_000 })
+    const engine = h.startEngine()
+    await h.signIn()
+    await advance(engine)
+
+    expect(h.fire.sets.get(session.id)?.openedAt).toBe(9_000)
+  })
+
+  it('keeps the larger open stamp when a set is uploaded', async () => {
+    const { h, session, base, engine } = await signedInHarness({ openedAt: 9_000 })
+    h.fire.sets.set(session.id, { ...remoteDoc(base, 1), openedAt: 4_000 })
+
+    await h.store.renameSession(session.id, 'Sunday evening')
+    await advance(engine)
+
+    expect(h.fire.sets.get(session.id)?.openedAt).toBe(9_000)
+    expect(h.fire.sets.get(session.id)?.rev).toBe(2)
+  })
+
+  it('keeps a newer open stamp already in the account when a set is uploaded', async () => {
+    const { h, session, base, engine } = await signedInHarness({ openedAt: 9_000 })
+    h.fire.sets.set(session.id, { ...remoteDoc(base, 1), openedAt: 12_000 })
+
+    await h.store.renameSession(session.id, 'Sunday evening')
+    await advance(engine)
+
+    expect(h.fire.sets.get(session.id)?.openedAt).toBe(12_000)
+    expect(h.fire.sets.get(session.id)?.rev).toBe(2)
+  })
+
+  it('does not touch the account when opening a set offline', async () => {
+    const { h, session, engine } = await signedInHarness()
+    h.setOnline(false)
+
+    await h.store.markOpened(session.id, 5_000)
+    await engine.idle()
+
+    expect(h.fire.touchCalls).toEqual([])
+    expect((await h.store.getSession(session.id))?.openedAt).toBe(5_000)
   })
 })
