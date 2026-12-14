@@ -68,10 +68,9 @@ import { OFFLINE_MESSAGE } from '../lib/offlineCopy'
 
 /** The word for the time shown on a card, matching the date that sort actually uses. */
 function sortTimeLabel(session: Session, sort: SetSort): string {
-  if (sort === 'created') return 'Created'
-  if (sort === 'edited') return 'Edited'
-  if (session.openedAt !== undefined) return 'Opened'
-  return session.updatedAt !== undefined ? 'Edited' : 'Created'
+  if (sort === 'opened' && session.openedAt !== undefined) return 'Opened'
+  if (sort !== 'created' && session.updatedAt !== undefined) return 'Edited'
+  return 'Created'
 }
 
 const setSortOptions: Array<{ value: SetSort; label: string }> = [

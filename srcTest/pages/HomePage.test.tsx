@@ -385,6 +385,27 @@ describe('HomePage set sorting', () => {
     expect(titles()).toEqual(['Morning Light', 'Quiet Garden', 'Evening Praise'])
   })
 
+  it('labels an unedited set Created even when sorted by Recently edited', async () => {
+    vi.mocked(sessionStoreModule.sessionStore.getAllSessions).mockResolvedValue([
+      { ...base, id: 'a', name: 'Quiet Garden', createdAt: 300, updatedAt: 250 },
+      { ...base, id: 'b', name: 'Original Set', createdAt: 100 },
+    ] as never)
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('Original Set')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort sets' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Recently edited' }))
+
+    const cardText = screen.getByText('Original Set').closest('article')?.textContent ?? ''
+    expect(cardText).toContain('Created')
+    expect(cardText).not.toContain('Edited')
+  })
+
   it('hides the sort control when there is only one set', async () => {
     vi.mocked(sessionStoreModule.sessionStore.getAllSessions).mockResolvedValue([
       { ...base, id: 'a', name: 'Quiet Garden', createdAt: 1 },
