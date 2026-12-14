@@ -2564,4 +2564,15 @@ describe('account sync open stamps', () => {
     expect(h.fire.sets.get(session.id)?.openedAt).toBe(12_000)
     expect(h.fire.sets.get(session.id)?.rev).toBe(2)
   })
+
+  it('does not touch the account when opening a set offline', async () => {
+    const { h, session, engine } = await signedInHarness()
+    h.setOnline(false)
+
+    await h.store.markOpened(session.id, 5_000)
+    await engine.idle()
+
+    expect(h.fire.touchCalls).toEqual([])
+    expect((await h.store.getSession(session.id))?.openedAt).toBe(5_000)
+  })
 })

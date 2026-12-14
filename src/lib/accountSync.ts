@@ -1054,7 +1054,7 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     if (session.accountUid !== currentUser.uid) return
     if (event.type === 'opened') {
       const openedAt = session.openedAt
-      if (openedAt !== undefined) {
+      if (openedAt !== undefined && deps.online()) {
         void track(
           deps.firestore.touchOpened(currentUser.uid, session.id, openedAt).catch((error) => {
             console.warn(`[account-sync] open stamp failed for ${session.id}`, error)
