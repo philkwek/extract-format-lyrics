@@ -42,6 +42,8 @@ export interface Session {
   createdAt: number
   /** When the synced content last changed, in client ms. Display only. */
   updatedAt?: number
+  /** When this set was last opened. */
+  openedAt?: number
   name: string
   songs: SessionSongItem[]
   /** Unguessable ID used in the shareable URL. Derived from a secret kept in the identity store. */
@@ -237,6 +239,16 @@ export class SessionStore {
     return list.find((s) => s.liveSourceId === liveId) ?? null
   }
 
+  /** Records that the set was opened, at most once every 5 minutes. */
+  async markOpened(id: string, now = Date.now()): Promise<void> {
+    const list = await this.getAllSessions()
+    const session = list.find((s) => s.id === id)
+    if (!session) return
+    if (session.openedAt !== undefined && now - session.openedAt < 5 * 60 * 1000) return
+    session.openedAt = now
+    await this.store.set(SESSIONS_STORAGE_KEY, list)
+  }
+
   async createSession(
     songs: SessionSongItem[],
     name?: string,
@@ -323,6 +335,10 @@ export class SessionStore {
       session.liveEnded ??= existing.liveEnded
       session.linkSnapshot ??= existing.linkSnapshot
       session.accountUid ??= existing.accountUid
+      // A stale copy must not roll the last-opened time back.
+      if (existing.openedAt !== undefined) {
+        session.openedAt = Math.max(session.openedAt ?? 0, existing.openedAt)
+      }
       // A save from an older copy of the set must not roll the host revision back.
       if ((session.liveRev ?? 0) < (existing.liveRev ?? 0)) {
         session.liveRev = existing.liveRev

@@ -78,6 +78,7 @@ vi.mock('../../src/lib/sessionStore', () => ({
   sessionPath: (s: { id: string; publicId?: string }) => `/session/${s.publicId ?? s.id}`,
   sessionStore: {
     getSession: vi.fn(async () => fixtures.session),
+    markOpened: vi.fn(),
     updateSession: vi.fn(),
     reorderSongsInSession: vi.fn(),
     renameSession: vi.fn(),

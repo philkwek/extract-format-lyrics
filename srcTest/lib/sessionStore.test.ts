@@ -532,6 +532,92 @@ describe('SessionStore', () => {
     })
   })
 
+  describe('markOpened', () => {
+    function makeStore(seed: unknown) {
+      let data: unknown = seed
+      const backing = {
+        get: vi.fn(async () => data),
+        set: vi.fn(async (_: unknown, v: unknown) => {
+          data = v
+        }),
+        del: vi.fn(async () => {
+          data = null
+        }),
+      }
+      return { store: new SessionStore(backing as unknown as SessionStorageStore), backing }
+    }
+
+    const stored = {
+      id: 'set-1',
+      createdAt: 10,
+      updatedAt: 20,
+      name: 'Made-up evening set',
+      publicId: 'p',
+      songs: [],
+    }
+
+    it('stamps openedAt without changing updatedAt or emitting', async () => {
+      const { store } = makeStore([{ ...stored }])
+      const events = vi.fn()
+      store.subscribe(events)
+
+      await store.markOpened('set-1', 5_000)
+
+      const session = await store.getSession('set-1')
+      expect(session?.openedAt).toBe(5_000)
+      expect(session?.updatedAt).toBe(20)
+      expect(events).not.toHaveBeenCalled()
+    })
+
+    it('does nothing for a missing set', async () => {
+      const { store, backing } = makeStore([{ ...stored }])
+      await store.markOpened('missing', 5_000)
+      expect(backing.set).not.toHaveBeenCalled()
+    })
+
+    it('skips a write when the set was opened within the last 5 minutes', async () => {
+      const { store, backing } = makeStore([{ ...stored }])
+
+      await store.markOpened('set-1', 5_000)
+      await store.markOpened('set-1', 5_000 + 4 * 60 * 1000)
+      expect(backing.set).toHaveBeenCalledTimes(1)
+      expect((await store.getSession('set-1'))?.openedAt).toBe(5_000)
+    })
+
+    it('writes again after 5 minutes', async () => {
+      const { store, backing } = makeStore([{ ...stored }])
+
+      await store.markOpened('set-1', 5_000)
+      await store.markOpened('set-1', 5_000 + 5 * 60 * 1000)
+
+      expect(backing.set).toHaveBeenCalledTimes(2)
+      expect((await store.getSession('set-1'))?.openedAt).toBe(5_000 + 5 * 60 * 1000)
+    })
+
+    it('keeps the newer openedAt when an older copy is saved', async () => {
+      const { store } = makeStore([{ ...stored, openedAt: 5_000 }])
+
+      await store.updateSession({
+        id: 'set-1',
+        createdAt: 10,
+        updatedAt: 20,
+        name: 'Made-up evening set',
+        songs: [],
+        openedAt: 2_000,
+      })
+      expect((await store.getSession('set-1'))?.openedAt).toBe(5_000)
+
+      await store.updateSession({
+        id: 'set-1',
+        createdAt: 10,
+        updatedAt: 20,
+        name: 'Made-up evening set',
+        songs: [],
+      })
+      expect((await store.getSession('set-1'))?.openedAt).toBe(5_000)
+    })
+  })
+
   describe('sync support', () => {
     function makeStores() {
       let data: unknown = null
