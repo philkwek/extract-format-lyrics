@@ -556,17 +556,38 @@ describe('SessionStore', () => {
       songs: [],
     }
 
-    it('stamps openedAt without changing updatedAt or emitting', async () => {
+    it('stamps openedAt without changing updatedAt and emits only opened', async () => {
       const { store } = makeStore([{ ...stored }])
-      const events = vi.fn()
-      store.subscribe(events)
+      const events: SessionChangeEvent[] = []
+      store.subscribe((event) => events.push(event))
 
       await store.markOpened('set-1', 5_000)
 
       const session = await store.getSession('set-1')
       expect(session?.openedAt).toBe(5_000)
       expect(session?.updatedAt).toBe(20)
-      expect(events).not.toHaveBeenCalled()
+      expect(events).toEqual([
+        {
+          type: 'opened',
+          sessionId: 'set-1',
+          session: expect.objectContaining({ openedAt: 5_000 }),
+        },
+      ])
+      expect(events[0].origin).toBeUndefined()
+    })
+
+    it('emits opened only when it writes the stamp', async () => {
+      const { store, backing } = makeStore([{ ...stored }])
+      const events: SessionChangeEvent[] = []
+      store.subscribe((event) => events.push(event))
+
+      await store.markOpened('set-1', 5_000)
+      await store.markOpened('set-1', 5_000 + 60_000)
+      await store.markOpened('set-1', 5_000 + 5 * 60 * 1000)
+
+      expect(backing.set).toHaveBeenCalledTimes(2)
+      expect(events.map((event) => event.type)).toEqual(['opened', 'opened'])
+      expect(events[1].session?.openedAt).toBe(5_000 + 5 * 60 * 1000)
     })
 
     it('does nothing for a missing set', async () => {
@@ -866,6 +887,80 @@ describe('SessionStore', () => {
       } finally {
         now.mockRestore()
       }
+    })
+
+    it('keeps the larger openedAt when a remote copy arrives', async () => {
+      const { store, seed } = makeStores()
+      seed([
+        {
+          id: 'set-1',
+          createdAt: 1,
+          name: 'Local made-up set',
+          songs: [],
+          publicId: 'p',
+          openedAt: 9_000,
+        },
+      ])
+
+      await store.applyRemote({
+        id: 'set-1',
+        createdAt: 1,
+        name: 'Local made-up set',
+        songs: [],
+        openedAt: 4_000,
+      })
+      expect((await store.getSession('set-1'))?.openedAt).toBe(9_000)
+
+      await store.applyRemote({
+        id: 'set-1',
+        createdAt: 1,
+        name: 'Local made-up set',
+        songs: [],
+        openedAt: 12_000,
+      })
+      expect((await store.getSession('set-1'))?.openedAt).toBe(12_000)
+
+      await store.applyRemote({
+        id: 'set-1',
+        createdAt: 1,
+        name: 'Local made-up set',
+        songs: [],
+      })
+      expect((await store.getSession('set-1'))?.openedAt).toBe(12_000)
+    })
+
+    it('applies a newer remote open stamp and never moves it back', async () => {
+      const { store, seed } = makeStores()
+      seed([
+        {
+          id: 'set-1',
+          createdAt: 1,
+          name: 'Local made-up set',
+          songs: [],
+          publicId: 'p',
+          openedAt: 9_000,
+        },
+      ])
+      const events: SessionChangeEvent[] = []
+      store.subscribe((event) => events.push(event))
+
+      await store.applyRemoteOpened('set-1', 12_000)
+
+      expect((await store.getSession('set-1'))?.openedAt).toBe(12_000)
+      expect(events).toEqual([
+        {
+          type: 'updated',
+          sessionId: 'set-1',
+          session: expect.objectContaining({ openedAt: 12_000 }),
+          origin: 'remote',
+        },
+      ])
+
+      await store.applyRemoteOpened('set-1', 4_000)
+      await store.applyRemoteOpened('missing', 5_000)
+
+      expect((await store.getSession('set-1'))?.openedAt).toBe(12_000)
+      expect(events).toHaveLength(1)
     })
 
     it('removes remote sets with a remote deleted event and leaves local events plain', async () => {

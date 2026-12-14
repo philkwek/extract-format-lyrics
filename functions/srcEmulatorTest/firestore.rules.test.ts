@@ -306,4 +306,64 @@ describe('account storage rules', () => {
     await assertSucceeds(setDoc(song, { v: 1, data: '{"title":"Demo"}', createdAt: 1 }))
     await assertSucceeds(deleteDoc(song))
   })
+
+  it('allows the owner to move openedAt forward on a live set', async () => {
+    await seedAccountSet('alice', 'set1', 1, { openedAt: 2 })
+    const db = dbFor('alice')
+    await assertSucceeds(updateDoc(doc(db, 'users/alice/sets/set1'), { openedAt: 5 }))
+  })
+
+  it('denies moving openedAt backwards or leaving it unchanged', async () => {
+    await seedAccountSet('alice', 'set1', 1, { openedAt: 5 })
+    const db = dbFor('alice')
+    await assertFails(updateDoc(doc(db, 'users/alice/sets/set1'), { openedAt: 4 }))
+    await assertFails(updateDoc(doc(db, 'users/alice/sets/set1'), { openedAt: 5 }))
+  })
+
+  it('denies a non-number openedAt on the open stamp', async () => {
+    await seedAccountSet('alice', 'set1', 1, { openedAt: 2 })
+    const db = dbFor('alice')
+    await assertFails(updateDoc(doc(db, 'users/alice/sets/set1'), { openedAt: 'later' }))
+  })
+
+  it('denies an open stamp that changes another field without a rev write', async () => {
+    await seedAccountSet('alice', 'set1', 1, { openedAt: 2 })
+    const db = dbFor('alice')
+    await assertFails(updateDoc(doc(db, 'users/alice/sets/set1'), { openedAt: 6, updatedAt: 2 }))
+  })
+
+  it('denies the open stamp on a deleted set', async () => {
+    await seedAccountSet('alice', 'set1', 0, {
+      deletedAt: Timestamp.now(),
+      openedAt: 2,
+    })
+    const db = dbFor('alice')
+    await assertFails(updateDoc(doc(db, 'users/alice/sets/set1'), { openedAt: 6 }))
+  })
+
+  it('allows openedAt as a number on create and on a normal rev write', async () => {
+    const db = dbFor('alice')
+    await assertSucceeds(createLiveSetBatch(db, 'alice', 'set1', 1, { openedAt: 5 }).commit())
+    await assertSucceeds(
+      updateDoc(doc(db, 'users/alice/sets/set1'), {
+        rev: 2,
+        updatedAt: 2,
+        openedAt: 9,
+        serverUpdatedAt: serverTimestamp(),
+      }),
+    )
+  })
+
+  it('denies a string openedAt on create and on a normal rev write', async () => {
+    const db = dbFor('alice')
+    await assertFails(createLiveSetBatch(db, 'alice', 'set1', 1, { openedAt: '5' }).commit())
+    await seedAccountSet('alice', 'set1', 1)
+    await assertFails(
+      updateDoc(doc(db, 'users/alice/sets/set1'), {
+        rev: 2,
+        openedAt: '9',
+        serverUpdatedAt: serverTimestamp(),
+      }),
+    )
+  })
 })

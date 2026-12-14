@@ -67,7 +67,7 @@ export interface Session {
 }
 
 export interface SessionChangeEvent {
-  type: 'created' | 'updated' | 'deleted'
+  type: 'created' | 'updated' | 'deleted' | 'opened'
   sessionId: string
   session?: Session
   /** Set when the change came from sync, so it is not uploaded again. */
@@ -247,6 +247,7 @@ export class SessionStore {
     if (session.openedAt !== undefined && now - session.openedAt < 5 * 60 * 1000) return
     session.openedAt = now
     await this.store.set(SESSIONS_STORAGE_KEY, list)
+    this.emit({ type: 'opened', sessionId: session.id, session })
   }
 
   async createSession(
@@ -370,6 +371,10 @@ export class SessionStore {
       updatedAt: session.updatedAt,
       accountUid: session.accountUid,
     }
+    // The open stamp only goes forward, so a slower device cannot hide a newer one.
+    if (session.openedAt !== undefined) {
+      next.openedAt = Math.max(session.openedAt, existing?.openedAt ?? 0)
+    }
     if (!next.publicId) {
       const identity = await getOrCreateSetLinkIdentity(next.id, this.identities())
       next.publicId = identity.publicId
@@ -383,6 +388,17 @@ export class SessionStore {
       session: next,
       origin: 'remote',
     })
+  }
+
+  /** Moves a set's open stamp forward from the account, leaving its content alone. */
+  async applyRemoteOpened(id: string, openedAt: number): Promise<void> {
+    const list = await this.getAllSessions()
+    const session = list.find((s) => s.id === id)
+    if (!session) return
+    if (session.openedAt !== undefined && session.openedAt >= openedAt) return
+    session.openedAt = openedAt
+    await this.store.set(SESSIONS_STORAGE_KEY, list)
+    this.emit({ type: 'updated', sessionId: id, session, origin: 'remote' })
   }
 
   async deleteSession(id: string): Promise<void> {

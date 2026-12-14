@@ -68,7 +68,7 @@ service cloud.firestore {
 
       function validSet() {
         return request.resource.data.keys().hasOnly([
-            'v', 'rev', 'data', 'songCount', 'updatedAt', 'serverUpdatedAt', 'deletedAt'
+            'v', 'rev', 'data', 'songCount', 'updatedAt', 'serverUpdatedAt', 'deletedAt', 'openedAt'
           ])
           && request.resource.data.keys().hasAll([
             'v', 'rev', 'data', 'songCount', 'updatedAt', 'serverUpdatedAt'
@@ -83,7 +83,9 @@ service cloud.firestore {
           && request.resource.data.serverUpdatedAt == request.time
           && (!('deletedAt' in request.resource.data)
             || request.resource.data.deletedAt == null
-            || request.resource.data.deletedAt is timestamp);
+            || request.resource.data.deletedAt is timestamp)
+          && (!('openedAt' in request.resource.data)
+            || request.resource.data.openedAt is number);
       }
 
       // Meta: the live set count and the set the client last changed.
@@ -113,6 +115,13 @@ service cloud.firestore {
             (isLive(resource.data) && isLive(request.resource.data))
             || liveCountMoved(setId)
           );
+        // Opening a set records only its open stamp; it never counts as a content edit.
+        allow update: if owner()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['openedAt'])
+          && request.resource.data.openedAt is number
+          && (!('openedAt' in resource.data)
+            || request.resource.data.openedAt > resource.data.openedAt)
+          && isLive(resource.data);
       }
 
       match /songs/{contentHash} {
