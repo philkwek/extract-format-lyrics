@@ -21,7 +21,6 @@ interface ListboxSelectProps<T extends string> {
   /** Extra pill content after the trigger; call close() before your own action. */
   after?: (close: () => void) => ReactNode
   align?: 'left' | 'right'
-  menuClassName?: string
 }
 
 export default function ListboxSelect<T extends string>({
@@ -33,7 +32,6 @@ export default function ListboxSelect<T extends string>({
   display,
   after,
   align = 'left',
-  menuClassName = 'w-44',
 }: ListboxSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false)
   const [focusedIndex, setFocusedIndex] = useState(0)
@@ -173,9 +171,8 @@ export default function ListboxSelect<T extends string>({
             transition={popoverMotion.transition}
             onKeyDown={handleListKeyDown}
             className={classes(
-              'ui-popover absolute top-full z-30 mt-1.5 max-h-60 max-w-[calc(100vw-2rem)] overflow-y-auto p-1',
+              'ui-popover absolute top-full z-30 mt-1.5 max-h-60 w-44 max-w-[calc(100vw-2rem)] overflow-y-auto p-1',
               align === 'right' ? 'right-0' : 'left-0',
-              menuClassName,
             )}
           >
             {options.map((option, index) => {
