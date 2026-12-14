@@ -12,6 +12,7 @@ import { reducedMotionTransition, segmentedSpring } from '../../lib/uiMotion'
 import { liveToneClasses, type LiveTone } from './liveTone'
 
 export { default as ConfirmDialog } from './ConfirmDialog'
+export { default as ListboxSelect } from './ListboxSelect'
 export type ButtonVariant =
   'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid' | 'success'
 export type ButtonSize = 'sm' | 'md' | 'icon'

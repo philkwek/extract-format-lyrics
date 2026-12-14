@@ -358,16 +358,20 @@ describe('HomePage set sorting', () => {
 
     // Default is recently opened. A set never opened yet is labelled by the date it uses.
     expect(titles()).toEqual(['Morning Light', 'Evening Praise', 'Quiet Garden'])
-    expect(screen.getByRole('tablist', { name: 'Sort sets' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sort sets' }).textContent).toContain(
+      'Recently opened',
+    )
     expect(screen.getByText('Quiet Garden').closest('article')?.textContent).toContain('Opened')
     expect(screen.getByText('Evening Praise').closest('article')?.textContent).toContain('Edited')
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Created' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sort sets' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Date created' }))
     expect(titles()).toEqual(['Quiet Garden', 'Evening Praise', 'Morning Light'])
     expect(screen.getByText('Quiet Garden').closest('article')?.textContent).toContain('Created')
     expect(localStorage.getItem('setSort')).toBe('created')
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Edited' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sort sets' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Recently edited' }))
     expect(titles()).toEqual(['Morning Light', 'Quiet Garden', 'Evening Praise'])
     expect(localStorage.getItem('setSort')).toBe('edited')
 
@@ -393,7 +397,7 @@ describe('HomePage set sorting', () => {
     )
 
     await screen.findByText('Quiet Garden')
-    expect(screen.queryByRole('tablist', { name: 'Sort sets' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Sort sets' })).toBeNull()
   })
 })
 

@@ -50,6 +50,7 @@ import {
   Button,
   ConfirmDialog,
   IconButton,
+  ListboxSelect,
   LivePill,
   SegmentedControl,
   StatusBanner,
@@ -72,6 +73,12 @@ function sortTimeLabel(session: Session, sort: SetSort): string {
   if (session.openedAt !== undefined) return 'Opened'
   return session.updatedAt !== undefined ? 'Edited' : 'Created'
 }
+
+const setSortOptions: Array<{ value: SetSort; label: string }> = [
+  { value: 'opened', label: 'Recently opened' },
+  { value: 'edited', label: 'Recently edited' },
+  { value: 'created', label: 'Date created' },
+]
 
 export default function HomePage() {
   useSeo({
@@ -576,17 +583,17 @@ export default function HomePage() {
         <AccountDownloadNotice view={accountDownload.view} onRetry={retryAccountDownload} />
 
         {visibleSessions.length >= 2 && (
-          <SegmentedControl
-            label="Sort sets"
-            className="mb-4"
-            value={setSort}
-            onChange={handleSetSortChange}
-            options={[
-              { value: 'opened', label: 'Opened' },
-              { value: 'edited', label: 'Edited' },
-              { value: 'created', label: 'Created' },
-            ]}
-          />
+          <div className="mb-4 flex justify-end">
+            <ListboxSelect
+              ariaLabel="Sort sets"
+              prefix="Sort by"
+              display={setSortOptions.find((option) => option.value === setSort)?.label}
+              value={setSort}
+              options={setSortOptions}
+              onChange={handleSetSortChange}
+              align="right"
+            />
+          </div>
         )}
 
         {visibleSessions.length === 0 ? (
