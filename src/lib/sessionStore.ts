@@ -152,10 +152,20 @@ export class SessionStore {
   private readonly store: SessionStorageStore
   private readonly identityStore?: SetLinkIdentityStore
   private readonly listeners = new Set<SessionChangeListener>()
+  private writeQueue: Promise<void> = Promise.resolve()
 
   constructor(store: SessionStorageStore = defaultStore, identityStore?: SetLinkIdentityStore) {
     this.store = store
     this.identityStore = identityStore
+  }
+
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.writeQueue.then(fn, fn)
+    this.writeQueue = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
   }
 
   private identities(): SetLinkIdentityStore {
@@ -241,13 +251,16 @@ export class SessionStore {
 
   /** Records that the set was opened, at most once every 5 minutes. */
   async markOpened(id: string, now = Date.now()): Promise<void> {
-    const list = await this.getAllSessions()
-    const session = list.find((s) => s.id === id)
-    if (!session) return
-    if (session.openedAt !== undefined && now - session.openedAt < 5 * 60 * 1000) return
-    session.openedAt = now
-    await this.store.set(SESSIONS_STORAGE_KEY, list)
-    this.emit({ type: 'opened', sessionId: session.id, session })
+    const opened = await this.enqueue(async () => {
+      const list = await this.getAllSessions()
+      const session = list.find((s) => s.id === id)
+      if (!session) return null
+      if (session.openedAt !== undefined && now - session.openedAt < 5 * 60 * 1000) return null
+      session.openedAt = now
+      await this.store.set(SESSIONS_STORAGE_KEY, list)
+      return session
+    })
+    if (opened) this.emit({ type: 'opened', sessionId: opened.id, session: opened })
   }
 
   async createSession(
@@ -255,34 +268,37 @@ export class SessionStore {
     name?: string,
     options: CreateSessionOptions = {},
   ): Promise<Session> {
-    const list = await this.getAllSessions()
-    const now = Date.now()
-    const id = `session_${now}_${Math.random().toString(36).substring(2, 7)}`
-    const identity = await getOrCreateSetLinkIdentity(id, this.identities())
-    const importFailures = mergeImportFailures(undefined, options.importFailures ?? [])
-    const newSession: Session = {
-      id,
-      publicId: identity.publicId,
-      ...(options.importedFromLinkId ? { importedFromLinkId: options.importedFromLinkId } : {}),
-      ...(options.liveSourceId ? { liveSourceId: options.liveSourceId } : {}),
-      ...(options.lastHostHash ? { lastHostHash: options.lastHostHash } : {}),
-      ...(options.liveRev !== undefined ? { liveRev: options.liveRev } : {}),
-      ...(importFailures ? { importFailures } : {}),
-      ...(options.linkSnapshot ? { linkSnapshot: options.linkSnapshot } : {}),
-      ...(options.accountUid ? { accountUid: options.accountUid } : {}),
-      createdAt: now,
-      updatedAt: now,
-      name:
-        name ||
-        numberedSetName(
-          formatDefaultSessionName(new Date(now)),
-          list.map((existing) => existing.name),
-        ),
-      songs: songs.map((song) => ({ ...song, entryId: song.entryId || makeEntryId() })),
-    }
+    const newSession = await this.enqueue(async () => {
+      const list = await this.getAllSessions()
+      const now = Date.now()
+      const id = `session_${now}_${Math.random().toString(36).substring(2, 7)}`
+      const identity = await getOrCreateSetLinkIdentity(id, this.identities())
+      const importFailures = mergeImportFailures(undefined, options.importFailures ?? [])
+      const created: Session = {
+        id,
+        publicId: identity.publicId,
+        ...(options.importedFromLinkId ? { importedFromLinkId: options.importedFromLinkId } : {}),
+        ...(options.liveSourceId ? { liveSourceId: options.liveSourceId } : {}),
+        ...(options.lastHostHash ? { lastHostHash: options.lastHostHash } : {}),
+        ...(options.liveRev !== undefined ? { liveRev: options.liveRev } : {}),
+        ...(importFailures ? { importFailures } : {}),
+        ...(options.linkSnapshot ? { linkSnapshot: options.linkSnapshot } : {}),
+        ...(options.accountUid ? { accountUid: options.accountUid } : {}),
+        createdAt: now,
+        updatedAt: now,
+        name:
+          name ||
+          numberedSetName(
+            formatDefaultSessionName(new Date(now)),
+            list.map((existing) => existing.name),
+          ),
+        songs: songs.map((song) => ({ ...song, entryId: song.entryId || makeEntryId() })),
+      }
 
-    list.unshift(newSession)
-    await this.store.set(SESSIONS_STORAGE_KEY, list)
+      list.unshift(created)
+      await this.store.set(SESSIONS_STORAGE_KEY, list)
+      return created
+    })
     this.emit({ type: 'created', sessionId: newSession.id, session: newSession })
     return newSession
   }
@@ -326,9 +342,10 @@ export class SessionStore {
     for (const item of session.songs) {
       item.entryId ||= makeEntryId()
     }
-    const list = await this.getAllSessions()
-    const index = list.findIndex((s) => s.id === session.id)
-    if (index >= 0) {
+    const updated = await this.enqueue(async () => {
+      const list = await this.getAllSessions()
+      const index = list.findIndex((s) => s.id === session.id)
+      if (index < 0) return false
       const existing = list[index]
       session.publicId ??= existing.publicId
       session.importedFromLinkId ??= existing.importedFromLinkId
@@ -352,38 +369,42 @@ export class SessionStore {
       }
       list[index] = session
       await this.store.set(SESSIONS_STORAGE_KEY, list)
-      this.emit({ type: 'updated', sessionId: session.id, session })
-    }
+      return true
+    })
+    if (updated) this.emit({ type: 'updated', sessionId: session.id, session })
   }
 
   /** Inserts or replaces a set pulled from the account, without re-stamping its updatedAt. */
   async applyRemote(session: Session): Promise<void> {
-    const list = await this.getAllSessions()
-    const index = list.findIndex((s) => s.id === session.id)
-    const existing = index >= 0 ? list[index] : undefined
-    // Device-only fields stay as they are on this device; the synced ones come from the account.
-    const next: Session = {
-      ...existing,
-      id: session.id,
-      createdAt: session.createdAt,
-      name: session.name,
-      songs: session.songs,
-      updatedAt: session.updatedAt,
-      accountUid: session.accountUid,
-    }
-    // The open stamp only goes forward, so a slower device cannot hide a newer one.
-    if (session.openedAt !== undefined) {
-      next.openedAt = Math.max(session.openedAt, existing?.openedAt ?? 0)
-    }
-    if (!next.publicId) {
-      const identity = await getOrCreateSetLinkIdentity(next.id, this.identities())
-      next.publicId = identity.publicId
-    }
-    if (index >= 0) list[index] = next
-    else list.unshift(next)
-    await this.store.set(SESSIONS_STORAGE_KEY, list)
+    const { next, existed } = await this.enqueue(async () => {
+      const list = await this.getAllSessions()
+      const index = list.findIndex((s) => s.id === session.id)
+      const existing = index >= 0 ? list[index] : undefined
+      // Device-only fields stay as they are on this device; the synced ones come from the account.
+      const merged: Session = {
+        ...existing,
+        id: session.id,
+        createdAt: session.createdAt,
+        name: session.name,
+        songs: session.songs,
+        updatedAt: session.updatedAt,
+        accountUid: session.accountUid,
+      }
+      // The open stamp only goes forward, so a slower device cannot hide a newer one.
+      if (session.openedAt !== undefined) {
+        merged.openedAt = Math.max(session.openedAt, existing?.openedAt ?? 0)
+      }
+      if (!merged.publicId) {
+        const identity = await getOrCreateSetLinkIdentity(merged.id, this.identities())
+        merged.publicId = identity.publicId
+      }
+      if (index >= 0) list[index] = merged
+      else list.unshift(merged)
+      await this.store.set(SESSIONS_STORAGE_KEY, list)
+      return { next: merged, existed: Boolean(existing) }
+    })
     this.emit({
-      type: existing ? 'updated' : 'created',
+      type: existed ? 'updated' : 'created',
       sessionId: next.id,
       session: next,
       origin: 'remote',
@@ -392,13 +413,16 @@ export class SessionStore {
 
   /** Moves a set's open stamp forward from the account, leaving its content alone. */
   async applyRemoteOpened(id: string, openedAt: number): Promise<void> {
-    const list = await this.getAllSessions()
-    const session = list.find((s) => s.id === id)
-    if (!session) return
-    if (session.openedAt !== undefined && session.openedAt >= openedAt) return
-    session.openedAt = openedAt
-    await this.store.set(SESSIONS_STORAGE_KEY, list)
-    this.emit({ type: 'updated', sessionId: id, session, origin: 'remote' })
+    const opened = await this.enqueue(async () => {
+      const list = await this.getAllSessions()
+      const session = list.find((s) => s.id === id)
+      if (!session) return null
+      if (session.openedAt !== undefined && session.openedAt >= openedAt) return null
+      session.openedAt = openedAt
+      await this.store.set(SESSIONS_STORAGE_KEY, list)
+      return session
+    })
+    if (opened) this.emit({ type: 'opened', sessionId: id, session: opened, origin: 'remote' })
   }
 
   async deleteSession(id: string): Promise<void> {
@@ -411,22 +435,27 @@ export class SessionStore {
   }
 
   private async removeSession(id: string, origin?: 'remote'): Promise<void> {
-    const list = await this.getAllSessions()
-    const filtered = list.filter((s) => s.id !== id)
-    await this.store.set(SESSIONS_STORAGE_KEY, filtered)
-    if (filtered.length !== list.length) {
+    const removed = await this.enqueue(async () => {
+      const list = await this.getAllSessions()
+      const filtered = list.filter((s) => s.id !== id)
+      await this.store.set(SESSIONS_STORAGE_KEY, filtered)
+      return filtered.length !== list.length
+    })
+    if (removed) {
       this.emit({ type: 'deleted', sessionId: id, origin })
     }
   }
 
   /** Links a set to an account on this device, or unlinks it when uid is undefined. */
   async setAccountUid(id: string, uid: string | undefined): Promise<void> {
-    const list = await this.getAllSessions()
-    const session = list.find((s) => s.id === id)
-    if (!session) return
-    if (uid === undefined) delete session.accountUid
-    else session.accountUid = uid
-    await this.store.set(SESSIONS_STORAGE_KEY, list)
+    await this.enqueue(async () => {
+      const list = await this.getAllSessions()
+      const session = list.find((s) => s.id === id)
+      if (!session) return
+      if (uid === undefined) delete session.accountUid
+      else session.accountUid = uid
+      await this.store.set(SESSIONS_STORAGE_KEY, list)
+    })
   }
 
   async addSongsToSession(

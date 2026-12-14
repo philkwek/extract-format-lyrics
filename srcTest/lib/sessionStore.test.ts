@@ -637,6 +637,29 @@ describe('SessionStore', () => {
       })
       expect((await store.getSession('set-1'))?.openedAt).toBe(5_000)
     })
+
+    it('keeps both accountUid and openedAt when setAccountUid and markOpened overlap', async () => {
+      let data: unknown = [{ ...stored }]
+      const backing = {
+        get: vi.fn(async () => {
+          await Promise.resolve()
+          return structuredClone(data)
+        }),
+        set: vi.fn(async (_: unknown, v: unknown) => {
+          data = structuredClone(v)
+        }),
+        del: vi.fn(async () => {
+          data = null
+        }),
+      }
+      const store = new SessionStore(backing as unknown as SessionStorageStore)
+
+      await Promise.all([store.setAccountUid('set-1', 'uid-1'), store.markOpened('set-1', 5_000)])
+
+      const session = await store.getSession('set-1')
+      expect(session?.accountUid).toBe('uid-1')
+      expect(session?.openedAt).toBe(5_000)
+    })
   })
 
   describe('sync support', () => {
@@ -949,7 +972,7 @@ describe('SessionStore', () => {
       expect((await store.getSession('set-1'))?.openedAt).toBe(12_000)
       expect(events).toEqual([
         {
-          type: 'updated',
+          type: 'opened',
           sessionId: 'set-1',
           session: expect.objectContaining({ openedAt: 12_000 }),
           origin: 'remote',
