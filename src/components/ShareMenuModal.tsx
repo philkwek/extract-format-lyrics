@@ -34,7 +34,7 @@ export default function ShareMenuModal({
       <div className="space-y-6">
         <section className="space-y-3">
           <div>
-            <h3 className="text-ui-text text-base font-bold">Share this entire set</h3>
+            <h3 className="text-ui-text text-base font-bold">Share chords</h3>
             <p className="text-ui-text-muted text-sm">For other musicians to follow along your created set.</p>
           </div>
           <ShareSetPanel session={session} canShareLive={!session.liveSourceId} />

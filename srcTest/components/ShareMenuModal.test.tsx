@@ -78,7 +78,7 @@ describe('ShareMenuModal', () => {
   it('shows all share sections on one screen with tabs and Create link', () => {
     renderModal(session)
 
-    expect(screen.getByRole('heading', { name: 'Share this entire set' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Share chords' })).toBeTruthy()
     expect(screen.getByText('For other musicians to follow along your created set.')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Share lyrics only' })).toBeTruthy()
     expect(screen.getByText('Send this link to your friends to see lyrics directly.')).toBeTruthy()
