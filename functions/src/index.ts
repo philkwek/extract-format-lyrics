@@ -48,6 +48,14 @@ import {
 } from './liveSetStore.js'
 import { extractSongsWithGemini, isExpectedSongCount, type SheetFilePart } from './extractSheet.js'
 import { resolveExtractionModel } from './extractionModel.js'
+import {
+  loadSharePreview,
+  parseOgImagePath,
+  parseSharePagePath,
+  resolvePreviewOrigin,
+} from './sharePreview.js'
+import { buildFallbackHtml, injectPreviewMeta, loadIndexTemplate } from './htmlPreview.js'
+import { renderOgCardPng } from './ogImage.js'
 import type { SetLinkPayload, SharedLyricsPayload } from './types.js'
 import { elapsedMs, recordTiming } from './metrics.js'
 
@@ -874,5 +882,79 @@ export const extractSheet = onRequest(
       return
     }
     await handleExtractSheet(req, res)
+  },
+)
+
+export const sharePreview = onRequest(
+  { memory: '512MiB', maxInstances: 3, concurrency: 10, timeoutSeconds: 15 },
+  async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.setHeader('Allow', 'GET, HEAD')
+      sendJsonError(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and HEAD are allowed')
+      return
+    }
+
+    const { publicOrigin, templateOrigin } = resolvePreviewOrigin(req.headers)
+    const ogMatch = parseOgImagePath(req.path)
+
+    if (ogMatch) {
+      try {
+        const meta = await loadSharePreview(ogMatch.kind, ogMatch.id, publicOrigin)
+        if (meta.useDynamicImage) {
+          const png = await renderOgCardPng(meta)
+          res.setHeader('Content-Type', 'image/png')
+          res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300')
+          res.status(200).send(png)
+          return
+        }
+      } catch (err) {
+        console.error('[share-preview-og]', err)
+      }
+      res.setHeader('Cache-Control', 'no-store')
+      res.redirect(302, `${publicOrigin}/og-image.png`)
+      return
+    }
+
+    const pageMatch = parseSharePagePath(req.path)
+    if (!pageMatch) {
+      const template = await loadIndexTemplate(templateOrigin)
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-cache')
+      if (template) {
+        res.status(200).send(template)
+      } else {
+        res.status(404).send('Not found')
+      }
+      return
+    }
+
+    const [template, meta] = await Promise.all([
+      loadIndexTemplate(templateOrigin),
+      loadSharePreview(pageMatch.kind, pageMatch.id, publicOrigin).catch((err) => {
+        console.error('[share-preview-meta]', err)
+        return null
+      }),
+    ])
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8')
+    if (meta && meta.status === 'found') {
+      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300')
+    } else {
+      res.setHeader('Cache-Control', 'no-cache')
+    }
+
+    if (meta && template) {
+      res.status(200).send(injectPreviewMeta(template, meta))
+      return
+    }
+    if (meta) {
+      res.status(200).send(buildFallbackHtml(meta))
+      return
+    }
+    if (template) {
+      res.status(200).send(template)
+      return
+    }
+    res.status(503).send('Service temporarily unavailable')
   },
 )
