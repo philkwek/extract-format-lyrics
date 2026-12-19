@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildFallbackHtml,
+  clearTemplateCache,
   escapeHtmlAttr,
   injectPreviewMeta,
+  loadIndexTemplate,
 } from '../src/htmlPreview.js'
 import {
   loadSharePreview,
@@ -79,38 +81,28 @@ describe('parseOgImagePath', () => {
 
 describe('resolvePreviewOrigin', () => {
   it('maps production and unknown hosts to setsandsheets.com', () => {
-    expect(resolvePreviewOrigin({ host: 'setsandsheets.com' }, false)).toEqual({
-      publicOrigin: 'https://setsandsheets.com',
-      templateOrigin: 'https://setsandsheets.com',
-    })
-    expect(resolvePreviewOrigin({ host: 'extract-format-lyrics.web.app' }, false)).toEqual({
-      publicOrigin: 'https://setsandsheets.com',
-      templateOrigin: 'https://setsandsheets.com',
-    })
-    expect(resolvePreviewOrigin({ host: 'evil.example.com' }, false)).toEqual({
-      publicOrigin: 'https://setsandsheets.com',
-      templateOrigin: 'https://setsandsheets.com',
-    })
+    expect(resolvePreviewOrigin({ host: 'setsandsheets.com' }, false)).toBe(
+      'https://setsandsheets.com',
+    )
+    expect(resolvePreviewOrigin({ host: 'extract-format-lyrics.web.app' }, false)).toBe(
+      'https://setsandsheets.com',
+    )
+    expect(resolvePreviewOrigin({ host: 'evil.example.com' }, false)).toBe(
+      'https://setsandsheets.com',
+    )
   })
 
   it('allows Firebase preview channels', () => {
     expect(
       resolvePreviewOrigin({ 'x-forwarded-host': 'extract-format-lyrics--pr-42.web.app' }, false),
-    ).toEqual({
-      publicOrigin: 'https://extract-format-lyrics--pr-42.web.app',
-      templateOrigin: 'https://extract-format-lyrics--pr-42.web.app',
-    })
+    ).toBe('https://extract-format-lyrics--pr-42.web.app')
   })
 
   it('allows localhost only when running in the emulator', () => {
-    expect(resolvePreviewOrigin({ host: '127.0.0.1:5000' }, false)).toEqual({
-      publicOrigin: 'https://setsandsheets.com',
-      templateOrigin: 'https://setsandsheets.com',
-    })
-    expect(resolvePreviewOrigin({ host: 'localhost:5000' }, true)).toEqual({
-      publicOrigin: 'http://localhost:5000',
-      templateOrigin: 'http://localhost:5000',
-    })
+    expect(resolvePreviewOrigin({ host: '127.0.0.1:5000' }, false)).toBe(
+      'https://setsandsheets.com',
+    )
+    expect(resolvePreviewOrigin({ host: 'localhost:5000' }, true)).toBe('http://localhost:5000')
   })
 })
 
@@ -283,6 +275,44 @@ describe('loadSharePreview', () => {
     expect(missing.status).toBe('missing')
     expect(missing.useDynamicImage).toBe(false)
   })
+
+  it('falls back to the static image for CJK titles while keeping text metadata', async () => {
+    const meta = await loadSharePreview('session', VALID_22, origin, {
+      getSetLink: async () => ({
+        kind: 'found',
+        expiresAt: new Date('2027-01-01T00:00:00Z'),
+        payload: {
+          v: 1,
+          name: '主日敬拜歌单',
+          songs: [{ entryId: 'e1', url: 'https://example.com/1', title: '奇妙恩典', targetKey: 'G' }],
+        },
+      }),
+    })
+    expect(meta.status).toBe('found')
+    expect(meta.useDynamicImage).toBe(false)
+    expect(meta.cacheTag).toBeUndefined()
+    expect(meta.ogImageUrl).toBe('https://setsandsheets.com/og-image.png')
+    expect(meta.title).toBe('主日敬拜歌单 — Sets & Sheets')
+    expect(meta.description).toBe('1 song · 奇妙恩典 (G)')
+  })
+
+  it('does not split emoji surrogate pairs when truncating descriptions', async () => {
+    const longTitle = `${'a'.repeat(143)}🎸rest`
+    const meta = await loadSharePreview('session', VALID_22, origin, {
+      getSetLink: async () => ({
+        kind: 'found',
+        expiresAt: new Date('2027-01-01T00:00:00Z'),
+        payload: {
+          v: 1,
+          name: 'Sunday',
+          songs: [{ entryId: 'e1', url: 'https://example.com/1', title: longTitle }],
+        },
+      }),
+    })
+    const withoutValidPairs = meta.description.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+    expect(withoutValidPairs).not.toMatch(/[\uD800-\uDFFF]/)
+    expect(meta.description.endsWith('…')).toBe(true)
+  })
 })
 
 describe('htmlPreview', () => {
@@ -313,6 +343,7 @@ describe('htmlPreview', () => {
       '<meta property="og:image" content="https://setsandsheets.com/og/session/AbCdEfGhIjKlMnOpQrStUv.png?v=1234abcd" />',
     )
     expect(html).toContain('<meta property="og:image:alt" content="Alt &lt;safe&gt;" />')
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow" />')
     expect(html).toContain('window.__inlineFlag = "keep-me";')
     expect(html).toContain("console.log('<title>untouched</title>')")
   })
@@ -353,6 +384,49 @@ describe('htmlPreview', () => {
     })
     expect(html).toContain('<!doctype html>')
     expect(html).toContain('<meta property="og:image:type" content="image/png" />')
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow" />')
+    expect(html).toContain('Reload page')
     expect(html).toContain('Evening Set (Live) — Sets &amp; Sheets')
+  })
+})
+
+describe('loadIndexTemplate', () => {
+  it('caches within TTL, revalidates with ETag, falls back to stale cache, and clears all origins', async () => {
+    clearTemplateCache()
+    const previewOrigin = 'https://extract-format-lyrics--pr-99.web.app'
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('<head><title>v1</title></head>', { status: 200, headers: { etag: '"v1"' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 304 }))
+      .mockResolvedValueOnce(new Response('<head><title>v2</title></head>', { status: 200, headers: { etag: '"v2"' } }))
+      .mockResolvedValueOnce(new Response('error', { status: 500 }))
+      .mockRejectedValueOnce(new Error('network down'))
+
+    expect(await loadIndexTemplate(previewOrigin, fetchImpl, 1_000)).toBe(
+      '<head><title>v1</title></head>',
+    )
+    expect(await loadIndexTemplate(previewOrigin, fetchImpl, 5_000)).toBe(
+      '<head><title>v1</title></head>',
+    )
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+
+    expect(await loadIndexTemplate(previewOrigin, fetchImpl, 12_000)).toBe(
+      '<head><title>v1</title></head>',
+    )
+    expect(fetchImpl.mock.calls[1]?.[1]?.headers).toEqual({
+      accept: 'text/html',
+      'if-none-match': '"v1"',
+    })
+
+    expect(await loadIndexTemplate(previewOrigin, fetchImpl, 25_000)).toBe(
+      '<head><title>v2</title></head>',
+    )
+
+    expect(await loadIndexTemplate(previewOrigin, fetchImpl, 40_000)).toBe(
+      '<head><title>v2</title></head>',
+    )
+
+    clearTemplateCache()
+    expect(await loadIndexTemplate(previewOrigin, fetchImpl, 41_000)).toBeNull()
   })
 })

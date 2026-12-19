@@ -35,7 +35,9 @@ export interface SharePreviewDeps {
   getSharedLyrics?: (id: string) => Promise<SharedLyricsLookup>
 }
 
+export const MAX_VISIBLE_PREVIEW_SONGS = 5
 const DEFAULT_ORIGIN = 'https://setsandsheets.com'
+const CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\u3000-\u303F\uFF00-\uFFEF]/
 const PRODUCTION_HOSTS = new Set([
   'setsandsheets.com',
   'www.setsandsheets.com',
@@ -57,34 +59,22 @@ const VALID_ID_BY_KIND: Record<ShareKind, RegExp> = {
   present: LYRICS_ID_RE,
 }
 
-function isShareKind(value: string): value is ShareKind {
-  return (
-    value === 'session' ||
-    value === 's' ||
-    value === 'live' ||
-    value === 'lyrics' ||
-    value === 'present'
-  )
+function parseKindAndId(match: RegExpMatchArray | null): { kind: ShareKind; id: string } | null {
+  if (!match) return null
+  const kind = match[1] as ShareKind
+  const id = match[2]
+  if (!VALID_ID_BY_KIND[kind].test(id)) return null
+  return { kind, id }
 }
 
 export function parseSharePagePath(pathname: string): { kind: ShareKind; id: string } | null {
   const clean = pathname.split('?')[0].replace(/\/+$/, '') || '/'
-  const match = clean.match(/^\/(session|s|live|lyrics|present)\/([^/]+)$/)
-  if (!match) return null
-  const [, kind, id] = match
-  if (!isShareKind(kind)) return null
-  if (!VALID_ID_BY_KIND[kind].test(id)) return null
-  return { kind, id }
+  return parseKindAndId(clean.match(/^\/(session|s|live|lyrics|present)\/([^/]+)$/))
 }
 
 export function parseOgImagePath(pathname: string): { kind: ShareKind; id: string } | null {
   const clean = pathname.split('?')[0]
-  const match = clean.match(/^\/og\/(session|s|live|lyrics|present)\/([^/]+)\.png$/)
-  if (!match) return null
-  const [, kind, id] = match
-  if (!isShareKind(kind)) return null
-  if (!VALID_ID_BY_KIND[kind].test(id)) return null
-  return { kind, id }
+  return parseKindAndId(clean.match(/^\/og\/(session|s|live|lyrics|present)\/([^/]+)\.png$/))
 }
 
 function firstHeaderValue(value: string | string[] | undefined): string {
@@ -95,23 +85,21 @@ function firstHeaderValue(value: string | string[] | undefined): string {
 export function resolvePreviewOrigin(
   headers: Record<string, string | string[] | undefined>,
   isEmulator: boolean = process.env.FUNCTIONS_EMULATOR === 'true',
-): { publicOrigin: string; templateOrigin: string } {
+): string {
   const forwardedHost = firstHeaderValue(headers['x-forwarded-host'])
   const hostHeader = firstHeaderValue(headers.host)
   const candidate = (forwardedHost || hostHeader).toLowerCase()
 
   if (!candidate || PRODUCTION_HOSTS.has(candidate)) {
-    return { publicOrigin: DEFAULT_ORIGIN, templateOrigin: DEFAULT_ORIGIN }
+    return DEFAULT_ORIGIN
   }
   if (PREVIEW_HOST_RE.test(candidate)) {
-    const origin = `https://${candidate}`
-    return { publicOrigin: origin, templateOrigin: origin }
+    return `https://${candidate}`
   }
   if (isEmulator && LOCAL_HOST_RE.test(candidate)) {
-    const origin = `http://${candidate}`
-    return { publicOrigin: origin, templateOrigin: origin }
+    return `http://${candidate}`
   }
-  return { publicOrigin: DEFAULT_ORIGIN, templateOrigin: DEFAULT_ORIGIN }
+  return DEFAULT_ORIGIN
 }
 
 export function stripControlChars(value: string): string {
@@ -127,16 +115,24 @@ function cleanText(value: string | undefined): string {
   return stripControlChars(value ?? '').replace(/\s+/g, ' ').trim()
 }
 
-function pluralSongs(count: number): string {
+export function pluralSongs(count: number): string {
   return count === 1 ? '1 song' : `${count} songs`
 }
 
 function truncateText(text: string, maxLength: number): string {
-  if (text.length <= maxLength) return text
-  const sliced = text.slice(0, maxLength - 1).trimEnd()
+  const chars = Array.from(text)
+  if (chars.length <= maxLength) return text
+  const sliced = chars.slice(0, maxLength - 1).join('').trimEnd()
   const lastSpace = sliced.lastIndexOf(' ')
   const base = lastSpace > maxLength * 0.6 ? sliced.slice(0, lastSpace) : sliced
   return `${base.replace(/[,·\s]+$/, '')}…`
+}
+
+function hasUnsupportedCardScript(setName: string, songs: PreviewSong[]): boolean {
+  if (CJK_RE.test(setName)) return true
+  return songs
+    .slice(0, MAX_VISIBLE_PREVIEW_SONGS)
+    .some((song) => CJK_RE.test(song.title) || (song.key !== undefined && CJK_RE.test(song.key)))
 }
 
 function formatSongList(songs: PreviewSong[], includeKeys: boolean): string {
@@ -204,6 +200,24 @@ function buildFoundMeta(
     rev?: number
   },
 ): SharePreviewMeta {
+  const useDynamicImage = !hasUnsupportedCardScript(params.setName, params.songs)
+  if (!useDynamicImage) {
+    return {
+      kind,
+      id,
+      status: 'found',
+      badge: params.badge,
+      title: params.title,
+      setName: params.setName,
+      description: params.description,
+      songs: params.songs,
+      songCount: params.songCount,
+      canonicalUrl: `${origin}/${kind}/${id}`,
+      ogImageUrl: `${origin}/og-image.png`,
+      ogImageAlt: params.ogImageAlt,
+      useDynamicImage: false,
+    }
+  }
   const cacheTag = computeCacheTag({
     kind,
     badge: params.badge,

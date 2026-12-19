@@ -74,16 +74,18 @@ describe('service worker routing', () => {
     expect(navigationMatch('https://setsandsheets.com/sets/123')).toBeTruthy()
   })
 
-  it('does not intercept Firebase Auth or API navigations with the app shell', () => {
+  it('does not intercept Firebase Auth, API, or OG image navigations with the app shell', () => {
     expect(navigationMatch('https://setsandsheets.com/__/auth/handler?apiKey=demo')).toBeFalsy()
     expect(navigationMatch('https://setsandsheets.com/__/auth/iframe')).toBeFalsy()
     expect(navigationMatch('https://setsandsheets.com/api/search')).toBeFalsy()
+    expect(navigationMatch('https://setsandsheets.com/og/session/abc.png')).toBeFalsy()
   })
 
-  it('routes Firebase Auth and API requests as NetworkOnly', () => {
+  it('routes Firebase Auth, API, and OG image requests as NetworkOnly', () => {
     expect(networkOnlyMatches('https://setsandsheets.com/__/auth/handler?apiKey=demo')).toBe(true)
     expect(networkOnlyMatches('https://setsandsheets.com/__/auth/iframe')).toBe(true)
     expect(networkOnlyMatches('https://setsandsheets.com/api/search')).toBe(true)
+    expect(networkOnlyMatches('https://setsandsheets.com/og/session/abc.png')).toBe(true)
     expect(networkOnlyMatches('https://setsandsheets.com/sets/123')).toBe(false)
   })
 

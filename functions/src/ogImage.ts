@@ -1,16 +1,21 @@
 import { fileURLToPath } from 'node:url'
 import { BoundedMap } from './boundedMap.js'
-import { stripControlChars, type ShareKind, type SharePreviewMeta } from './sharePreview.js'
+import { escapeHtmlAttr } from './htmlPreview.js'
+import {
+  MAX_VISIBLE_PREVIEW_SONGS,
+  pluralSongs,
+  stripControlChars,
+  type ShareKind,
+  type SharePreviewMeta,
+} from './sharePreview.js'
 
 const WIDTH = 1200
 const HEIGHT = 630
-const MAX_VISIBLE_SONGS = 5
 const PNG_CACHE_TTL_MS = 5 * 60 * 1000
 const pngCache = new BoundedMap<{ png: Buffer; cachedAt: number }>(50)
 
 const FONT_FILES = [
   fileURLToPath(new URL('../assets/fonts/BricolageGrotesque-Bold.ttf', import.meta.url)),
-  fileURLToPath(new URL('../assets/fonts/InstrumentSans-Regular.ttf', import.meta.url)),
   fileURLToPath(new URL('../assets/fonts/InstrumentSans-SemiBold.ttf', import.meta.url)),
   fileURLToPath(new URL('../assets/fonts/JetBrainsMono-Regular.ttf', import.meta.url)),
   fileURLToPath(new URL('../assets/fonts/JetBrainsMono-Bold.ttf', import.meta.url)),
@@ -25,10 +30,6 @@ interface BadgeStyle {
   border: string
   text: string
   dot?: string
-}
-
-function pluralSongs(count: number): string {
-  return count === 1 ? '1 song' : `${count} songs`
 }
 
 function badgeStyleFor(kind: ShareKind): BadgeStyle {
@@ -61,25 +62,17 @@ function badgeStyleFor(kind: ShareKind): BadgeStyle {
   }
 }
 
-function xmlEscape(value: string): string {
-  return stripControlChars(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
 function truncateLine(text: string, maxChars: number): string {
   const clean = stripControlChars(text).replace(/\s+/g, ' ').trim()
-  if (clean.length <= maxChars) return clean
-  return `${clean.slice(0, maxChars - 1).trimEnd()}…`
+  const chars = Array.from(clean)
+  if (chars.length <= maxChars) return clean
+  return `${chars.slice(0, maxChars - 1).join('').trimEnd()}…`
 }
 
 function wrapLines(text: string, maxCharsPerLine: number, maxLines: number): string[] {
   const clean = stripControlChars(text).replace(/\s+/g, ' ').trim()
   if (!clean) return ['Untitled set']
-  if (clean.length <= maxCharsPerLine) return [clean]
+  if (Array.from(clean).length <= maxCharsPerLine) return [clean]
 
   const words = clean.split(' ')
   const lines: string[] = []
@@ -88,7 +81,7 @@ function wrapLines(text: string, maxCharsPerLine: number, maxLines: number): str
   for (let i = 0; i < words.length; i++) {
     const word = words[i]
     const candidate = current ? `${current} ${word}` : word
-    if (candidate.length <= maxCharsPerLine) {
+    if (Array.from(candidate).length <= maxCharsPerLine) {
       current = candidate
       continue
     }
@@ -96,7 +89,7 @@ function wrapLines(text: string, maxCharsPerLine: number, maxLines: number): str
       lines.push(current)
       current = word
     } else {
-      lines.push(word.slice(0, maxCharsPerLine - 1) + '…')
+      lines.push(truncateLine(word, maxCharsPerLine))
       current = ''
     }
     if (lines.length === maxLines - 1) {
@@ -128,10 +121,10 @@ function renderSongRows(meta: SharePreviewMeta): string {
     }).join('')
 
     return `${bars}
-  <text x="${listX + 52}" y="${startY + barCount * rowStep + 34}" font-family="Instrument Sans" font-size="30" font-weight="600" fill="#5B6666">${xmlEscape(pluralSongs(meta.songCount))}</text>`
+  <text x="${listX + 52}" y="${startY + barCount * rowStep + 34}" font-family="Instrument Sans" font-size="30" font-weight="600" fill="#5B6666">${escapeHtmlAttr(pluralSongs(meta.songCount))}</text>`
   }
 
-  const visible = meta.songs.slice(0, MAX_VISIBLE_SONGS)
+  const visible = meta.songs.slice(0, MAX_VISIBLE_PREVIEW_SONGS)
   const rows = visible
     .map((song, i) => {
       const y = startY + i * rowStep
@@ -146,12 +139,12 @@ function renderSongRows(meta: SharePreviewMeta): string {
         const chipX = 1152 - chipW
         keyChip = `
   <rect x="${chipX}" y="${y}" width="${chipW}" height="50" rx="10" fill="#EBF2F8" stroke="#C5D9EC" stroke-width="1.5" />
-  <text x="${chipX + chipW / 2}" y="${y + 34}" text-anchor="middle" font-family="JetBrains Mono" font-size="26" font-weight="700" fill="#3368A0">${xmlEscape(keyLabel)}</text>`
+  <text x="${chipX + chipW / 2}" y="${y + 34}" text-anchor="middle" font-family="JetBrains Mono" font-size="26" font-weight="700" fill="#3368A0">${escapeHtmlAttr(keyLabel)}</text>`
       }
 
       return `
   <text x="${listX}" y="${y + 35}" font-family="JetBrains Mono" font-size="26" font-weight="400" fill="#7D8888">${num}</text>
-  <text x="${listX + 52}" y="${y + 37}" font-family="Instrument Sans" font-size="36" font-weight="600" fill="#171717">${xmlEscape(titleText)}</text>${keyChip}`
+  <text x="${listX + 52}" y="${y + 37}" font-family="Instrument Sans" font-size="36" font-weight="600" fill="#171717">${escapeHtmlAttr(titleText)}</text>${keyChip}`
     })
     .join('')
 
@@ -173,7 +166,7 @@ export function buildOgCardSvg(meta: SharePreviewMeta): string {
   const titleLines = isThreeLines ? wrapLines(titleText, 13, 3) : probeLines
   const titleLineHeight = isThreeLines ? 68 : 82
 
-  const badgeLabel = xmlEscape(meta.badge.toUpperCase())
+  const badgeLabel = escapeHtmlAttr(meta.badge.toUpperCase())
   const badgeCharWidth = 15.5
   const badgeDotSpace = style.dot ? 26 : 0
   const badgeWidth = Math.round(Math.max(168, meta.badge.length * badgeCharWidth + badgeDotSpace + 44))
@@ -189,7 +182,7 @@ export function buildOgCardSvg(meta: SharePreviewMeta): string {
   const titleSvg = titleLines
     .map(
       (line, index) =>
-        `<text x="48" y="${titleStartY + index * titleLineHeight}" font-family="Bricolage Grotesque" font-size="${titleFontSize}" font-weight="700" fill="#171717">${xmlEscape(line)}</text>`,
+        `<text x="48" y="${titleStartY + index * titleLineHeight}" font-family="Bricolage Grotesque" font-size="${titleFontSize}" font-weight="700" fill="#171717">${escapeHtmlAttr(line)}</text>`,
     )
     .join('\n  ')
 
@@ -212,7 +205,7 @@ export function buildOgCardSvg(meta: SharePreviewMeta): string {
 
   <!-- Left column -->
   ${titleSvg}
-  <text x="48" y="${songCountY}" font-family="Instrument Sans" font-size="36" font-weight="600" fill="#5B6666">${xmlEscape(pluralSongs(meta.songCount))}</text>
+  <text x="48" y="${songCountY}" font-family="Instrument Sans" font-size="36" font-weight="600" fill="#5B6666">${escapeHtmlAttr(pluralSongs(meta.songCount))}</text>
 
   <!-- Column divider -->
   <line x1="548" y1="136" x2="548" y2="590" stroke="#C8DFDB" stroke-width="2" />

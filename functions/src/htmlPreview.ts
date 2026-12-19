@@ -1,12 +1,12 @@
 import { BoundedMap } from './boundedMap.js'
 import { stripControlChars, type SharePreviewMeta } from './sharePreview.js'
 
-const TEMPLATE_TTL_MS = 5 * 60 * 1000
+const TEMPLATE_TTL_MS = 10 * 1000
 const TEMPLATE_FETCH_TIMEOUT_MS = 5000
-const templateCache = new BoundedMap<{ html: string; fetchedAt: number }>(10)
+const templateCache = new BoundedMap<{ html: string; fetchedAt: number; etag?: string }>(10)
 
 export function clearTemplateCache(): void {
-  templateCache.delete('https://setsandsheets.com')
+  templateCache.clear()
 }
 
 export function escapeHtmlAttr(value: string): string {
@@ -96,6 +96,11 @@ export function injectPreviewMeta(html: string, meta: SharePreviewMeta): string 
     /<meta\s+name="twitter:image"[\s\S]*?\/?>/i,
     `<meta name="twitter:image" content="${ogImageUrl}" />`,
   )
+  head = replaceOrInsert(
+    head,
+    /<meta\s+name="robots"[\s\S]*?\/?>/i,
+    '<meta name="robots" content="noindex, nofollow" />',
+  )
 
   return `${beforeHead}${head}${afterHead}`
 }
@@ -128,10 +133,13 @@ export function buildFallbackHtml(meta: SharePreviewMeta): string {
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${title}" />
   <meta name="twitter:description" content="${description}" />
+  <meta name="robots" content="noindex, nofollow" />
   <meta name="twitter:image" content="${ogImageUrl}" />
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <p>Sets &amp; Sheets could not load right now. <a href="${canonicalUrl}">Reload page</a></p>
+  </div>
 </body>
 </html>`
 }
@@ -149,10 +157,16 @@ export async function loadIndexTemplate(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TEMPLATE_FETCH_TIMEOUT_MS)
   try {
+    const headers: Record<string, string> = { accept: 'text/html' }
+    if (cached?.etag) headers['if-none-match'] = cached.etag
     const response = await fetchImpl(`${templateOrigin}/index.html`, {
       signal: controller.signal,
-      headers: { accept: 'text/html' },
+      headers,
     })
+    if (response.status === 304 && cached) {
+      templateCache.set(templateOrigin, { ...cached, fetchedAt: now })
+      return cached.html
+    }
     if (!response.ok) {
       return cached?.html ?? null
     }
@@ -160,7 +174,8 @@ export async function loadIndexTemplate(
     if (!html.includes('<head>')) {
       return cached?.html ?? null
     }
-    templateCache.set(templateOrigin, { html, fetchedAt: now })
+    const etag = response.headers.get('etag') ?? undefined
+    templateCache.set(templateOrigin, { html, fetchedAt: now, ...(etag ? { etag } : {}) })
     return html
   } catch {
     return cached?.html ?? null

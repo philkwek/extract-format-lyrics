@@ -25,6 +25,7 @@ vi.mock('../src/sharedLyricsStore.js', async (importOriginal) => {
   return { ...actual, sharedLyricsStore: { ...actual.sharedLyricsStore, get: getSharedLyrics } }
 })
 
+import { clearTemplateCache } from '../src/htmlPreview.js'
 import { sharePreview } from '../src/index.js'
 
 const VALID_22 = 'AbCdEfGhIjKlMnOpQrStUv'
@@ -89,6 +90,7 @@ describe('sharePreview function', () => {
   const originalFetch = globalThis.fetch
 
   beforeEach(() => {
+    clearTemplateCache()
     getSetLink.mockReset()
     getSharedSet.mockReset()
     getLiveSet.mockReset()
@@ -128,9 +130,64 @@ describe('sharePreview function', () => {
     const result = await invoke(`/session/${VALID_22}`)
     expect(result.statusCode).toBe(200)
     expect(result.headers['content-type']).toBe('text/html; charset=utf-8')
-    expect(result.headers['cache-control']).toBe('public, max-age=60, s-maxage=300')
+    expect(result.headers['cache-control']).toBe('no-cache')
     expect(String(result.body)).toContain('<title>Sunday Morning — Sets &amp; Sheets</title>')
+    expect(String(result.body)).toContain('<meta name="robots" content="noindex, nofollow" />')
     expect(String(result.body)).toContain(`/og/session/${VALID_22}.png?v=`)
+  })
+
+  it('serves fallback HTML with no-store when index.html fails to load', async () => {
+    globalThis.fetch = vi.fn(async () => new Response('error', { status: 500 })) as typeof fetch
+    getSetLink.mockResolvedValue({
+      kind: 'found',
+      expiresAt: new Date('2027-01-01T00:00:00Z'),
+      payload: {
+        v: 1,
+        name: 'Sunday Morning',
+        songs: [{ entryId: 'e1', url: 'https://example.com/1', title: 'Morning Light', targetKey: 'G' }],
+      },
+    })
+
+    const result = await invoke(`/session/${VALID_22}`)
+    expect(result.statusCode).toBe(200)
+    expect(result.headers['cache-control']).toBe('no-store')
+    expect(String(result.body)).toContain('Reload page')
+  })
+
+  it('returns 404 with no-store for invalid /og/ paths without loading index.html', async () => {
+    const fetchMock = vi.fn()
+    globalThis.fetch = fetchMock as typeof fetch
+
+    for (const badPath of ['/og/session/bad-id.png', `/og/session/${VALID_22}.jpg`, '/og/foo/bar']) {
+      const result = await invoke(badPath)
+      expect(result.statusCode).toBe(404)
+      expect(result.headers['cache-control']).toBe('no-store')
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('uses the static image for CJK sets in both HTML and /og/ requests', async () => {
+    const cjkLookup = {
+      kind: 'found' as const,
+      expiresAt: new Date('2027-01-01T00:00:00Z'),
+      payload: {
+        v: 1 as const,
+        name: '主日敬拜',
+        songs: [{ entryId: 'e1', url: 'https://example.com/1', title: '奇妙恩典', targetKey: 'G' }],
+      },
+    }
+    getSetLink.mockResolvedValue(cjkLookup)
+
+    const page = await invoke(`/session/${VALID_22}`)
+    expect(page.statusCode).toBe(200)
+    expect(String(page.body)).toContain(
+      '<meta property="og:image" content="https://setsandsheets.com/og-image.png" />',
+    )
+
+    const img = await invoke(`/og/session/${VALID_22}.png`)
+    expect(img.statusCode).toBe(302)
+    expect(img.headers['cache-control']).toBe('no-store')
+    expect(img.redirectedTo).toBe('https://setsandsheets.com/og-image.png')
   })
 
   it('serves no-cache expired metadata when a link has expired', async () => {

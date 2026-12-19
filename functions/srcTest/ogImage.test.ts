@@ -104,4 +104,19 @@ describe('ogImage', () => {
       expect(png.byteLength).toBeGreaterThan(5_000)
     }
   })
+
+  it('does not split emoji surrogate pairs when truncating titles', async () => {
+    const meta = makeMeta({
+      setName: '1234567890🎸rest',
+      songs: [{ title: '12345678901234567🎸rest', key: 'G' }],
+      songCount: 1,
+      cacheTag: 'emoji111',
+    })
+    const svg = buildOgCardSvg(meta)
+    const withoutValidPairs = svg.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+    expect(withoutValidPairs).not.toMatch(/[\uD800-\uDFFF]/)
+
+    const png = await renderOgCardPng(meta)
+    expect(readPngDimensions(png)).toEqual({ width: 1200, height: 630 })
+  })
 })

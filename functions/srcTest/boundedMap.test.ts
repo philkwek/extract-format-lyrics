@@ -22,4 +22,13 @@ describe('BoundedMap', () => {
     expect(map.get('a')).toBe(10)
     expect(map.get('c')).toBe(3)
   })
+
+  it('clears all entries', () => {
+    const map = new BoundedMap<number>(2)
+    map.set('a', 1)
+    map.set('b', 2)
+    map.clear()
+    expect(map.get('a')).toBeUndefined()
+    expect(map.get('b')).toBeUndefined()
+  })
 })

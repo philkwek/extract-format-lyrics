@@ -894,12 +894,12 @@ export const sharePreview = onRequest(
       return
     }
 
-    const { publicOrigin, templateOrigin } = resolvePreviewOrigin(req.headers)
+    const origin = resolvePreviewOrigin(req.headers)
     const ogMatch = parseOgImagePath(req.path)
 
     if (ogMatch) {
       try {
-        const meta = await loadSharePreview(ogMatch.kind, ogMatch.id, publicOrigin)
+        const meta = await loadSharePreview(ogMatch.kind, ogMatch.id, origin)
         if (meta.useDynamicImage) {
           const png = await renderOgCardPng(meta)
           res.setHeader('Content-Type', 'image/png')
@@ -911,50 +911,55 @@ export const sharePreview = onRequest(
         console.error('[share-preview-og]', err)
       }
       res.setHeader('Cache-Control', 'no-store')
-      res.redirect(302, `${publicOrigin}/og-image.png`)
+      res.redirect(302, `${origin}/og-image.png`)
+      return
+    }
+
+    if (req.path.startsWith('/og/')) {
+      res.setHeader('Cache-Control', 'no-store')
+      res.status(404).send('Not found')
       return
     }
 
     const pageMatch = parseSharePagePath(req.path)
     if (!pageMatch) {
-      const template = await loadIndexTemplate(templateOrigin)
+      const template = await loadIndexTemplate(origin)
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
-      res.setHeader('Cache-Control', 'no-cache')
       if (template) {
+        res.setHeader('Cache-Control', 'no-cache')
         res.status(200).send(template)
       } else {
-        res.status(404).send('Not found')
+        res.setHeader('Cache-Control', 'no-store')
+        res.status(503).send('Service temporarily unavailable')
       }
       return
     }
 
     const [template, meta] = await Promise.all([
-      loadIndexTemplate(templateOrigin),
-      loadSharePreview(pageMatch.kind, pageMatch.id, publicOrigin).catch((err) => {
+      loadIndexTemplate(origin),
+      loadSharePreview(pageMatch.kind, pageMatch.id, origin).catch((err) => {
         console.error('[share-preview-meta]', err)
         return null
       }),
     ])
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
-    if (meta && meta.status === 'found') {
-      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300')
-    } else {
-      res.setHeader('Cache-Control', 'no-cache')
-    }
-
     if (meta && template) {
+      res.setHeader('Cache-Control', 'no-cache')
       res.status(200).send(injectPreviewMeta(template, meta))
       return
     }
     if (meta) {
+      res.setHeader('Cache-Control', 'no-store')
       res.status(200).send(buildFallbackHtml(meta))
       return
     }
     if (template) {
+      res.setHeader('Cache-Control', 'no-cache')
       res.status(200).send(template)
       return
     }
+    res.setHeader('Cache-Control', 'no-store')
     res.status(503).send('Service temporarily unavailable')
   },
 )

@@ -12,6 +12,10 @@ export class BoundedMap<V> {
     this.items.delete(key)
   }
 
+  clear(): void {
+    this.items.clear()
+  }
+
   set(key: string, value: V): void {
     this.items.delete(key)
     this.items.set(key, value)
