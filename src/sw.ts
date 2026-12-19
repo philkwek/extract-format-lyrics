@@ -31,16 +31,19 @@ const DAY = 60 * 60 * 24
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 
-// Every route renders the one shell; API calls and Firebase Hosting auth handlers never do.
+// Every route renders the one shell; API calls, OG images, and Firebase Hosting auth handlers never do.
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    denylist: [/^\/api\//, /^\/__\//],
+    denylist: [/^\/api\//, /^\/og\//, /^\/__\//],
   }),
 )
 
-// A stale search, live set, or auth redirect is worse than an error.
+// A stale search, live set, OG card, or auth redirect is worse than an error.
 registerRoute(
-  ({ url }) => url.pathname.startsWith('/api/') || url.pathname.startsWith('/__/'),
+  ({ url }) =>
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/og/') ||
+    url.pathname.startsWith('/__/'),
   new NetworkOnly(),
 )
 
