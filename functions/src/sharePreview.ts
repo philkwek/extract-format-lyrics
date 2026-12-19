@@ -219,6 +219,7 @@ function buildFoundMeta(
     }
   }
   const cacheTag = computeCacheTag({
+    cardVersion: 2,
     kind,
     badge: params.badge,
     setName: params.setName,
@@ -296,13 +297,13 @@ export async function loadSharePreview(
       .filter((song): song is PreviewSong => song !== null)
 
     return buildFoundMeta(kind, id, origin, {
-      badge: 'Shared set',
+      badge: 'Set with chords',
       setName,
       title: `${setName} — Sets & Sheets`,
       description: buildDescription(null, songCount, songs, { includeKeys: true }),
       songs,
       songCount,
-      ogImageAlt: `${setName} (${pluralSongs(songCount)})`,
+      ogImageAlt: `${setName} — Set with chords (${pluralSongs(songCount)})`,
     })
   }
 
@@ -323,13 +324,13 @@ export async function loadSharePreview(
       .filter((song): song is PreviewSong => song !== null)
 
     return buildFoundMeta(kind, id, origin, {
-      badge: 'Shared set',
+      badge: 'Set with chords',
       setName,
       title: `${setName} — Sets & Sheets`,
       description: buildDescription(null, songCount, songs, { includeKeys: true }),
       songs,
       songCount,
-      ogImageAlt: `${setName} (${pluralSongs(songCount)})`,
+      ogImageAlt: `${setName} — Set with chords (${pluralSongs(songCount)})`,
     })
   }
 
@@ -375,7 +376,7 @@ export async function loadSharePreview(
       songs,
       songCount,
       rev: result.manifest.rev,
-      ogImageAlt: `${setName} — Live set (${pluralSongs(songCount)})`,
+      ogImageAlt: `${setName} — Live set with chords (${pluralSongs(songCount)})`,
     })
   }
 

@@ -126,9 +126,10 @@ describe('loadSharePreview', () => {
     })
 
     expect(meta.status).toBe('found')
-    expect(meta.badge).toBe('Shared set')
+    expect(meta.badge).toBe('Set with chords')
     expect(meta.title).toBe('Sunday Morning — Sets & Sheets')
     expect(meta.description).toBe('2 songs · Morning Light (G), Steady Ground (D)')
+    expect(meta.ogImageAlt).toBe('Sunday Morning — Set with chords (2 songs)')
     expect(meta.useDynamicImage).toBe(true)
     expect(meta.ogImageUrl).toMatch(
       new RegExp(`^https://setsandsheets\\.com/og/session/${VALID_22}\\.png\\?v=[0-9a-f]{8}$`),
@@ -181,8 +182,9 @@ describe('loadSharePreview', () => {
     })
 
     expect(meta.status).toBe('found')
-    expect(meta.badge).toBe('Shared set')
+    expect(meta.badge).toBe('Set with chords')
     expect(meta.description).toBe('1 song · Quiet Harbor (C)')
+    expect(meta.ogImageAlt).toBe('Evening Acoustic — Set with chords (1 song)')
     expect(meta.canonicalUrl).toBe('https://setsandsheets.com/s/legacy1')
   })
 

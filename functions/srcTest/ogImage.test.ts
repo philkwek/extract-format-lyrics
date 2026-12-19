@@ -78,9 +78,27 @@ describe('ogImage', () => {
     expect(svg).toContain('03')
   })
 
+  it('shows a clear subtitle above the set title for every link type', () => {
+    const cases: Array<{ overrides: Partial<SharePreviewMeta>; subtitle: string }> = [
+      { overrides: { kind: 'session', badge: 'Set with chords' }, subtitle: 'Set with chords' },
+      { overrides: { kind: 's', badge: 'Set with chords' }, subtitle: 'Set with chords' },
+      { overrides: { kind: 'live', badge: 'Live set' }, subtitle: 'Live set with chords' },
+      { overrides: { kind: 'lyrics', badge: 'Shared lyrics' }, subtitle: 'Shared lyrics' },
+      { overrides: { kind: 'present', badge: 'Presentation' }, subtitle: 'Lyrics presentation' },
+    ]
+
+    for (const { overrides, subtitle } of cases) {
+      const svg = buildOgCardSvg(makeMeta(overrides))
+      const subtitleIndex = svg.indexOf(`>${subtitle}</text>`)
+      const titleIndex = svg.indexOf('>Sunday</text>')
+      expect(subtitleIndex).toBeGreaterThan(-1)
+      expect(titleIndex).toBeGreaterThan(subtitleIndex)
+    }
+  })
+
   it('renders valid 1200x630 PNGs for all 4 card types', async () => {
     const cases: Array<Partial<SharePreviewMeta>> = [
-      { kind: 'session', badge: 'Shared set', cacheTag: 'set11111' },
+      { kind: 'session', badge: 'Set with chords', cacheTag: 'set11111' },
       { kind: 'live', badge: 'Live set', cacheTag: 'liv22222' },
       {
         kind: 'lyrics',
