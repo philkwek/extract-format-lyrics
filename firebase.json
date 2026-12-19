@@ -16,6 +16,30 @@
         "function": "api"
       },
       {
+        "source": "/og/*/*",
+        "function": "sharePreview"
+      },
+      {
+        "source": "/session/*",
+        "function": "sharePreview"
+      },
+      {
+        "source": "/s/*",
+        "function": "sharePreview"
+      },
+      {
+        "source": "/live/*",
+        "function": "sharePreview"
+      },
+      {
+        "source": "/lyrics/*",
+        "function": "sharePreview"
+      },
+      {
+        "source": "/present/*",
+        "function": "sharePreview"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

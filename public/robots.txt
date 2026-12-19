@@ -3,6 +3,9 @@ Allow: /
 Disallow: /api/
 Disallow: /session/
 Disallow: /s/
+Disallow: /live/
 Disallow: /lyrics/
+Disallow: /present/
+Disallow: /og/
 
 Sitemap: https://setsandsheets.com/sitemap.xml

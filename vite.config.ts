@@ -56,6 +56,10 @@ export default defineConfig({
         target: 'http://127.0.0.1:5001/demo-chords/us-central1/api',
         changeOrigin: true,
       },
+      '/og': {
+        target: 'http://127.0.0.1:5001/demo-chords/us-central1/sharePreview',
+        changeOrigin: true,
+      },
     },
   },
   test: {

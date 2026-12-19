@@ -48,6 +48,14 @@ import {
 } from './liveSetStore.js'
 import { extractSongsWithGemini, isExpectedSongCount, type SheetFilePart } from './extractSheet.js'
 import { resolveExtractionModel } from './extractionModel.js'
+import {
+  loadSharePreview,
+  parseOgImagePath,
+  parseSharePagePath,
+  resolvePreviewOrigin,
+} from './sharePreview.js'
+import { buildFallbackHtml, injectPreviewMeta, loadIndexTemplate } from './htmlPreview.js'
+import { renderOgCardPng } from './ogImage.js'
 import type { SetLinkPayload, SharedLyricsPayload } from './types.js'
 import { elapsedMs, recordTiming } from './metrics.js'
 
@@ -874,5 +882,84 @@ export const extractSheet = onRequest(
       return
     }
     await handleExtractSheet(req, res)
+  },
+)
+
+export const sharePreview = onRequest(
+  { memory: '512MiB', maxInstances: 3, concurrency: 10, timeoutSeconds: 15 },
+  async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.setHeader('Allow', 'GET, HEAD')
+      sendJsonError(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and HEAD are allowed')
+      return
+    }
+
+    const origin = resolvePreviewOrigin(req.headers)
+    const ogMatch = parseOgImagePath(req.path)
+
+    if (ogMatch) {
+      try {
+        const meta = await loadSharePreview(ogMatch.kind, ogMatch.id, origin)
+        if (meta.useDynamicImage) {
+          const png = await renderOgCardPng(meta)
+          res.setHeader('Content-Type', 'image/png')
+          res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300')
+          res.status(200).send(png)
+          return
+        }
+      } catch (err) {
+        console.error('[share-preview-og]', err)
+      }
+      res.setHeader('Cache-Control', 'no-store')
+      res.redirect(302, `${origin}/og-image.png`)
+      return
+    }
+
+    if (req.path.startsWith('/og/')) {
+      res.setHeader('Cache-Control', 'no-store')
+      res.status(404).send('Not found')
+      return
+    }
+
+    const pageMatch = parseSharePagePath(req.path)
+    if (!pageMatch) {
+      const template = await loadIndexTemplate(origin)
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      if (template) {
+        res.setHeader('Cache-Control', 'no-cache')
+        res.status(200).send(template)
+      } else {
+        res.setHeader('Cache-Control', 'no-store')
+        res.status(503).send('Service temporarily unavailable')
+      }
+      return
+    }
+
+    const [template, meta] = await Promise.all([
+      loadIndexTemplate(origin),
+      loadSharePreview(pageMatch.kind, pageMatch.id, origin).catch((err) => {
+        console.error('[share-preview-meta]', err)
+        return null
+      }),
+    ])
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8')
+    if (meta && template) {
+      res.setHeader('Cache-Control', 'no-cache')
+      res.status(200).send(injectPreviewMeta(template, meta))
+      return
+    }
+    if (meta) {
+      res.setHeader('Cache-Control', 'no-store')
+      res.status(200).send(buildFallbackHtml(meta))
+      return
+    }
+    if (template) {
+      res.setHeader('Cache-Control', 'no-cache')
+      res.status(200).send(template)
+      return
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(503).send('Service temporarily unavailable')
   },
 )
