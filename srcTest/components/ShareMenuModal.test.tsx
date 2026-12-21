@@ -80,7 +80,7 @@ describe('ShareMenuModal', () => {
 
     expect(screen.getByRole('heading', { name: 'Share chords' })).toBeTruthy()
     expect(screen.getByText('For other musicians to follow along your created set.')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Share lyrics only' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Share lyrics' })).toBeTruthy()
     expect(screen.getByText('Send this link to your friends to see lyrics directly.')).toBeTruthy()
     expect(
       screen.queryByRole('heading', { name: 'Start presentation mode for lyrics' }),

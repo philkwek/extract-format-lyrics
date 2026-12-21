@@ -239,12 +239,12 @@ describe('ShareLyricsLinkPanel', () => {
     expect(mocks.ensureLyricsFresh).toHaveBeenCalledTimes(1)
   })
 
-  it('shows only the Share lyrics only section without presentation controls', async () => {
+  it('shows only the Share lyrics section without presentation controls', async () => {
     render(<ShareLyricsLinkPanel session={session} songsData={songsData} />)
 
     await screen.findByRole('button', { name: 'Copy' })
 
-    expect(screen.getByRole('heading', { name: 'Share lyrics only' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Share lyrics' })).toBeTruthy()
     expect(screen.getByText('Send this link to your friends to see lyrics directly.')).toBeTruthy()
     expect(
       screen.queryByRole('heading', { name: 'Start presentation mode for lyrics' }),

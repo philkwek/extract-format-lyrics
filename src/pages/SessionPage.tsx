@@ -1984,7 +1984,7 @@ export default function SessionPage() {
                   icon={<Share2 size={14} />}
                   onClick={handleOpenShareMenu}
                 >
-                  Share set/lyrics
+                  Share chords/lyrics
                 </Button>
                 <IconButton
                   label="Export PDF"

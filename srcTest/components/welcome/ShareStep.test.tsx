@@ -27,7 +27,7 @@ function findParagraph(text: string) {
 }
 
 describe('ShareStep', () => {
-  it('starts on Share lyrics only', () => {
+  it('starts on Share lyrics', () => {
     render(<ShareStep />)
 
     const group = screen.getByRole('group', { name: 'How to share' })

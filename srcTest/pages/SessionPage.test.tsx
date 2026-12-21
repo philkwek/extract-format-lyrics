@@ -208,7 +208,7 @@ describe('SessionPage full screen mode', () => {
     fireEvent.click(fullScreenButton)
 
     expect(screen.getByTestId('chrome-hidden').textContent).toBe('true')
-    expect(screen.queryByRole('button', { name: /share set/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /share chords/i })).toBeNull()
     expect(screen.queryByText('1 song in setlist')).toBeNull()
     expect(screen.getByRole('button', { name: /exit full screen/i })).toBeTruthy()
     expect(screen.queryByText('Original key')).toBeNull()
@@ -237,7 +237,7 @@ describe('SessionPage full screen mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /exit full screen/i }))
 
     expect(screen.getByTestId('chrome-hidden').textContent).toBe('false')
-    expect(screen.getByRole('button', { name: 'Share set/lyrics' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Share chords/lyrics' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Add song' })).toBeTruthy()
   })
 
@@ -318,7 +318,7 @@ describe('SessionPage full screen mode', () => {
   it('groups set sharing behind one Share modal with both share options', async () => {
     render(<TestHarness />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Share set/lyrics' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Share chords/lyrics' }))
 
     expect(
       await screen.findByText('For other musicians to follow along your created set.'),
@@ -340,7 +340,7 @@ describe('SessionPage full screen mode', () => {
   it('layers the lyrics preview over Share and returns to Share when closed', async () => {
     render(<TestHarness />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Share set/lyrics' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Share chords/lyrics' }))
 
     const createLink = screen.getByRole('button', { name: 'Create link' }) as HTMLButtonElement
     await waitFor(() => expect(createLink.disabled).toBe(false))
@@ -358,12 +358,12 @@ describe('SessionPage full screen mode', () => {
     expect(screen.getByRole('heading', { name: /Share .*Sunday Set/ })).toBeTruthy()
   })
 
-  it('puts Add song first in the title bar, then Start presentation, before Share set/lyrics', async () => {
+  it('puts Add song first in the title bar, then Start presentation, before Share chords/lyrics', async () => {
     render(<TestHarness />)
 
     const addSong = await screen.findByRole('button', { name: 'Add song' })
     const present = screen.getByRole('button', { name: 'Start presentation' })
-    const share = screen.getByRole('button', { name: 'Share set/lyrics' })
+    const share = screen.getByRole('button', { name: 'Share chords/lyrics' })
 
     expect(addSong.compareDocumentPosition(present) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(present.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -886,7 +886,7 @@ describe('SessionPage set links', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Shared Sunday' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Great Are You Lord' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Start presentation' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Share set/lyrics' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Share chords/lyrics' })).toBeNull()
     expect(sessionStore.updateSession).not.toHaveBeenCalled()
     expect(sessionStore.createSession).not.toHaveBeenCalled()
   })

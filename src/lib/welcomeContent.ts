@@ -136,7 +136,7 @@ export const shareOptions: ShareOption[] = [
     paragraphs: [
       [
         { text: 'Tap ' },
-        { text: 'Share set/lyrics', bold: true },
+        { text: 'Share chords/lyrics', bold: true },
         { text: ', then ' },
         { text: 'Create link', bold: true },
         {
@@ -187,7 +187,7 @@ export const shareOptions: ShareOption[] = [
     paragraphs: [
       [
         { text: 'Tap ' },
-        { text: 'Share set/lyrics', bold: true },
+        { text: 'Share chords/lyrics', bold: true },
         { text: ', then ' },
         { text: 'Send a copy', bold: true },
         {
@@ -208,7 +208,7 @@ export const shareOptions: ShareOption[] = [
     paragraphs: [
       [
         { text: 'Tap ' },
-        { text: 'Share set/lyrics', bold: true },
+        { text: 'Share chords/lyrics', bold: true },
         { text: ', then turn on ' },
         { text: 'Share live', bold: true },
         {

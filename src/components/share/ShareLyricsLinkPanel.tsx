@@ -56,7 +56,7 @@ export default function ShareLyricsLinkPanel({ session, songsData }: ShareLyrics
     <>
       <section className="space-y-3">
         <div>
-          <h3 className="text-ui-text text-base font-bold">Share lyrics only</h3>
+          <h3 className="text-ui-text text-base font-bold">Share lyrics</h3>
           <p className="text-ui-text-muted text-sm">
             Send this link to your friends to see lyrics directly.
           </p>
