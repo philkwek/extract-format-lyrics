@@ -167,6 +167,17 @@ describe('LiveSetStore on Firestore', () => {
     expect((await store.publish(id, { ...manifest, name: 'Evening' })).rev).toBe(2)
   })
 
+  it('keeps song content as long as the manifest that lists it', async () => {
+    const store = new LiveSetStore(db, now)
+    await store.putSong('live-expiry', hash, content)
+    await store.publish('live-expiry', manifest)
+    advance(20 * 60 * 60 * 1000)
+    const { expiresAt } = await store.publish('live-expiry', { ...manifest, name: 'Evening' })
+    // Firestore's TTL deletes the song at its own expiry, so that has to match the manifest's.
+    const [songDoc] = (await db.collection('liveSetSongs').get()).docs
+    expect(songDoc.data().expiresAt.toDate()).toEqual(expiresAt)
+  })
+
   it('stop ends the share and cuts off its song content', async () => {
     const store = new LiveSetStore(db, now)
     const id = 'live-stop'

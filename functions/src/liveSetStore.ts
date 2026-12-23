@@ -20,6 +20,8 @@ export const LIVE_SET_MAX_CONTENT_BYTES = 256 * 1024
 export const LIVE_SET_MAX_MANIFEST_BYTES = 64 * 1024
 /** Unreferenced content docs younger than this survive the sweep, so a follower mid-fetch isn't cut off. */
 const ORPHAN_MIN_AGE_MS = 10 * 60 * 1000
+/** Lets a busy host's edits skip rewriting every song, at the cost of songs ending this much early. */
+const SONG_EXPIRY_SLACK_MS = 60 * 60 * 1000
 const MANIFESTS = 'liveSets'
 const SONGS = 'liveSetSongs'
 
@@ -280,7 +282,7 @@ export class LiveSetStore {
       // Keep content alive as long as the manifest that references it.
       songs.forEach((songSnap, i) => {
         const songExpires = toDate(songSnap.data()?.expiresAt)
-        if (!songExpires || songExpires.getTime() - now.getTime() <= SET_LINK_REFRESH_BELOW_MS) {
+        if (!songExpires || songExpires.getTime() < expiresAt.getTime() - SONG_EXPIRY_SLACK_MS) {
           transaction.update(songRef(hashes[i]), { expiresAt: expiresTs })
         }
       })
