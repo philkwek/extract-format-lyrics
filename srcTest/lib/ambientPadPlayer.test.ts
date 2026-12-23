@@ -306,6 +306,20 @@ describe('AmbientPadPlayer', () => {
     expect(env.fetchedUrls.at(-1)).toBe('/pads/G.mp3')
   })
 
+  it('fades out the old pad when the next key fails to load', async () => {
+    const env = createMockAudioEnv()
+    const player = new AmbientPadPlayer({
+      createAudioContext: () => env.ctx,
+      fetchAudioData: env.fetchAudioData,
+    })
+    await player.play('C')
+    env.fetchAudioData.mockRejectedValueOnce(new Error('offline'))
+    await expect(player.setKey('D')).rejects.toThrow('offline')
+
+    expect(player.getState()).toEqual({ isPlaying: false, isLoading: false, activeKey: null })
+    expect(env.createdGains[0].rampCalls.at(-1)?.value).toBe(0)
+  })
+
   it('fades out and stops the active voice when stop() is called', async () => {
     const env = createMockAudioEnv()
     const player = new AmbientPadPlayer({

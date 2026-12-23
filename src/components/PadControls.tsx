@@ -59,11 +59,21 @@ export default function PadControls({
     }
   }, [isMenuOpen])
 
-  if (!onTogglePad || (!onChangePadKeyMode && !canPlayPad)) return null
+  if (!onTogglePad || (!onChangePadKeyMode && !canPlayPad && !isPadPlaying)) return null
 
   const keyDisplay = effectivePadKey ?? '—'
-  const buttonLabel = isPadPlaying ? `Pads playing in ${keyDisplay}` : `Play pads in ${keyDisplay}`
-  const ariaLabel = isPadPlaying ? `Pads playing (${keyDisplay})` : 'Play ambient pad'
+  // The last song's pad plays on when this song has no pad key, so don't name this song's key.
+  const playingKey = canPlayPad ? keyDisplay : null
+  const buttonLabel = !isPadPlaying
+    ? `Play pads in ${keyDisplay}`
+    : playingKey
+      ? `Pads playing in ${playingKey}`
+      : 'Pads playing'
+  const ariaLabel = !isPadPlaying
+    ? 'Play ambient pad'
+    : playingKey
+      ? `Pads playing (${playingKey})`
+      : 'Pads playing'
 
   return (
     <div
@@ -89,7 +99,7 @@ export default function PadControls({
             : 'border-[var(--ui-border)] bg-[var(--ui-surface-raised)] text-[var(--ui-text)] shadow-2xs hover:border-[var(--ui-border-strong)]'
         }`}
       >
-        {effectivePadKey && canPlayPad && (
+        {(canPlayPad || isPadPlaying) && (
           <button
             type="button"
             onClick={onTogglePad}
@@ -98,7 +108,9 @@ export default function PadControls({
             aria-label={ariaLabel}
             title={
               isPadPlaying
-                ? `Stop ambient pad (${effectivePadKey})`
+                ? playingKey
+                  ? `Stop ambient pad (${playingKey})`
+                  : 'Stop ambient pad'
                 : `Play ambient pad in ${effectivePadKey}`
             }
             className={`inline-flex h-full cursor-pointer items-center gap-1.5 px-2.5 text-[0.78rem] leading-none font-[650] transition-[background-color,transform] duration-100 ease-out select-none active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 ${

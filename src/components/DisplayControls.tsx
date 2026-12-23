@@ -82,7 +82,7 @@ export default function DisplayControls({
   const displayFontSizePx = fitActive && fitLayout ? fitLayout.fontSizePx : prefs.fontSizePx
   const showRightGroup =
     (!isFullScreen && Boolean(onSelectKey)) ||
-    (showPads && onTogglePad && Boolean(onChangePadKeyMode || canPlayPad)) ||
+    (showPads && onTogglePad && Boolean(onChangePadKeyMode || canPlayPad || isPadPlaying)) ||
     (!isFullScreen && Boolean(canSimplify || onToggleEditChords || onRestoreOriginal))
 
   const handleColumnChange = (column: SheetColumns) => {

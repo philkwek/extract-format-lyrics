@@ -24,6 +24,13 @@ beforeAll(() => {
 afterEach(cleanup)
 
 describe('PadControls', () => {
+  it('keeps a stop button while a pad plays over a song with no key', async () => {
+    const onTogglePad = vi.fn()
+    render(<PadControls currentKey={null} isPadPlaying onTogglePad={onTogglePad} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Pads playing' }))
+    expect(onTogglePad).toHaveBeenCalledTimes(1)
+  })
+
   it('shows all 12 pad key buttons in Custom mode and calls onSelectCustomPadKey', async () => {
     const user = userEvent.setup()
     const onChangePadKeyMode = vi.fn()

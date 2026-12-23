@@ -297,7 +297,8 @@ export class AmbientPadPlayer {
 
     try {
       const ctx = this.ensureContext()
-      if (ctx.state === 'suspended') {
+      // iOS also reports 'interrupted', after a phone call for example.
+      if (ctx.state !== 'running') {
         await ctx.resume()
       }
 
@@ -322,13 +323,8 @@ export class AmbientPadPlayer {
         activeKey: padKey,
       })
     } catch (err) {
-      if (opId === this.operationId) {
-        this.updateState({
-          isPlaying: false,
-          isLoading: false,
-          activeKey: null,
-        })
-      }
+      // Also fades out the previous key's pad, which would otherwise play on with no stop button.
+      if (opId === this.operationId) this.stop()
       throw err
     }
   }
