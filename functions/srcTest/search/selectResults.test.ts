@@ -260,6 +260,12 @@ describe('filterRelevantCandidates', () => {
     expect(filtered.map((c) => c.title)).toEqual(['You Save Me', 'You Saved Me'])
   })
 
+  it('matches numbers written with or without a comma', () => {
+    const result = (title: string) => ({ site: 'x', title, artist: 'A', url: 'https://x.test/1' })
+    expect(filterRelevantCandidates([result('10,000 Lanterns')], '10000 lanterns')).toHaveLength(1)
+    expect(filterRelevantCandidates([result('10000 Lanterns')], '10,000 lanterns')).toHaveLength(1)
+  })
+
   it('normalizes apostrophes, punctuation, and casing', () => {
     const candidates = [
       result('pnwchords', "The Lord's Prayer", 'https://pnw.com/1'),

@@ -110,6 +110,7 @@ function normalizeSearchText(text: string): string {
   return text
     .toLowerCase()
     .replace(/['’]/g, '')
+    .replace(/(\d),(?=\d{3})/g, '$1')
     .replace(/[^a-z0-9#]+/g, ' ')
     .trim()
 }
