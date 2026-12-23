@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { wrapLyricLine } from '../../src/lib/lyricWrap'
+import { getLineDisplayWidth } from '../../src/lib/songLayout'
 
 describe('wrapLyricLine', () => {
   it('keeps a short line on one row', () => {
@@ -99,5 +100,32 @@ describe('wrapLyricLine', () => {
         start: 0,
       },
     ])
+  })
+})
+
+describe('wrapLyricLine chords after the last word', () => {
+  it('keeps every chord, on rows that fit', () => {
+    const names = ['G', 'D/F#', 'Em7', 'Cadd9', 'G/B', 'Am7', 'D7sus4', 'G']
+    const text = 'small morning lantern'
+    const rows = wrapLyricLine(
+      { kind: 'lyric', text, chords: names.map((chord) => ({ chord, pos: text.length })) },
+      24,
+    )
+    expect(rows.map((row) => row.text).join('')).toBe(text)
+    expect(rows.flatMap((row) => row.chords.map((chord) => chord.chord))).toEqual(names)
+    expect(rows.every((row) => getLineDisplayWidth({ kind: 'lyric', ...row }) <= 24)).toBe(true)
+  })
+})
+
+describe('wrapLyricLine with Chinese, Japanese and Korean text', () => {
+  it('breaks between characters, counting each as wider than a letter', () => {
+    const text = '小灯在门边发光我们走在河边的路上'
+    const rows = wrapLyricLine({ kind: 'lyric', text, chords: [{ chord: 'G', pos: 1 }] }, 10)
+    expect(rows.map((row) => row.text)).toEqual(['小灯在门边发', '光我们走在河', '边的路上'])
+  })
+
+  it('keeps Korean words whole', () => {
+    const rows = wrapLyricLine({ kind: 'lyric', text: '작은 등불이 문가에', chords: [] }, 11)
+    expect(rows.map((row) => row.text)).toEqual(['작은 등불이 ', '문가에'])
   })
 })

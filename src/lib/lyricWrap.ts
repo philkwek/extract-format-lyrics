@@ -2,6 +2,9 @@ import type { ChordPlacement, Line } from '../types/song'
 import { getLyricSplitPositions } from './lineSplit'
 import { getLineDisplayWidth } from './songLayout'
 
+/** Chinese and Japanese have no spaces, so a line can break before any of these. */
+const BREAKABLE_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+
 type LyricLine = Extract<Line, { kind: 'lyric' }>
 
 export interface WrappedChordPlacement extends ChordPlacement {
@@ -65,7 +68,7 @@ export function wrapLyricLine(line: LyricLine, maxWidthCh: number): WrappedLyric
     // Find the furthest character that still fits. A chord anchored exactly at
     // the break belongs to the next row, so it is excluded from this measurement.
     let fittingEnd = start + 1
-    for (let end = start + 1; end < line.text.length; end++) {
+    for (let end = start + 1; end <= line.text.length; end++) {
       const width = rowDisplayWidth(line.text.slice(start, end), chordsFrom(chords, start, end))
       if (width > limit) break
       fittingEnd = end
@@ -77,7 +80,7 @@ export function wrapLyricLine(line: LyricLine, maxWidthCh: number): WrappedLyric
     let breakAt = fittingEnd
     let foundWordBreak = false
     for (let position = fittingEnd; position > start; position--) {
-      if (wordStarts.has(position)) {
+      if (wordStarts.has(position) || BREAKABLE_CHAR.test(line.text[position] ?? '')) {
         breakAt = position
         foundWordBreak = true
         break
@@ -99,6 +102,17 @@ export function wrapLyricLine(line: LyricLine, maxWidthCh: number): WrappedLyric
       start,
     })
     start = breakAt
+  }
+
+  // Chords after the last word that did not fit beside it.
+  let trailing = start < line.text.length ? [] : chordsFrom(chords, start)
+  while (trailing.length > 0) {
+    let count = 1
+    while (count < trailing.length && rowDisplayWidth('', trailing.slice(0, count + 1)) <= limit) {
+      count++
+    }
+    rows.push({ text: '', chords: trailing.slice(0, count), start })
+    trailing = trailing.slice(count)
   }
 
   return rows

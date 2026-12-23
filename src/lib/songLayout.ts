@@ -7,6 +7,16 @@ export interface ColumnSectionItem {
   originalIndex: number
 }
 
+/** Chinese, Japanese and Korean characters. */
+const WIDE_CHARS =
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/g
+/** A wide character is 1em across; a cell of the mono font is 0.6em. */
+const WIDE_CHAR_CELLS = 1 / 0.6
+
+function textWidth(text: string): number {
+  return text.length + (text.match(WIDE_CHARS)?.length ?? 0) * (WIDE_CHAR_CELLS - 1)
+}
+
 /**
  * Returns the rendered width of a line in monospace character cells.
  *
@@ -17,7 +27,7 @@ export interface ColumnSectionItem {
  */
 export function getLineDisplayWidth(line: Line): number {
   if (line.kind === 'tab') {
-    return line.raw.length
+    return Math.ceil(textWidth(line.raw))
   }
 
   if (line.kind === 'chords-only') {
@@ -39,7 +49,7 @@ export function getLineDisplayWidth(line: Line): number {
 
   if (firstPos > 0 || sortedChords.length === 0) {
     // The renderer reserves one cell for the empty chord row in this segment.
-    width += Math.max(1, line.text.slice(0, firstPos).length)
+    width += Math.max(1, textWidth(line.text.slice(0, firstPos)))
   }
 
   for (let index = 0; index < sortedChords.length; index++) {
@@ -47,12 +57,12 @@ export function getLineDisplayWidth(line: Line): number {
     const start = clampPosition(chord.pos)
     const nextChord = sortedChords[index + 1]
     const end = nextChord ? Math.max(start, clampPosition(nextChord.pos)) : textLength
-    const lyricWidth = Math.max(1, line.text.slice(start, end).length)
+    const lyricWidth = Math.max(1, textWidth(line.text.slice(start, end)))
     const chordWidth = chord.chord.length + 1 // The renderer applies padding-right: 1ch.
     width += Math.max(lyricWidth, chordWidth)
   }
 
-  return width
+  return Math.ceil(width)
 }
 
 /** Returns the intrinsic text width required by a section in character cells. */
