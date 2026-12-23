@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter } from 'react-router-dom'
 import SearchPage from '../../src/pages/SearchPage'
 import { searchApiStream } from '../../src/lib/api'
 import { importSources } from '../../src/lib/setlistImport'
 import { sessionStore } from '../../src/lib/sessionStore'
+
+type ImportResult = Awaited<ReturnType<typeof importSources>>
 
 const navigate = vi.hoisted(() => vi.fn())
 vi.mock('react-router-dom', async () => ({
@@ -72,6 +74,46 @@ describe('SearchPage import wiring', () => {
       ),
     )
     expect(navigate).toHaveBeenCalledWith('/session/session-1?song=3')
+  })
+
+  it('stops adding to a set once the link no longer names one', async () => {
+    render(
+      <MemoryRouter initialEntries={['/search?session=session-1']}>
+        <Link to="/search">Plain search</Link>
+        <SearchPage />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Go back to Sunday Set')).toBeTruthy()
+    fireEvent.click(screen.getByText('Plain search'))
+    await waitFor(() => expect(screen.queryByText('Go back to Sunday Set')).toBeNull())
+  })
+
+  it('does not open the new set after you leave the page', async () => {
+    let finish: (result: ImportResult) => void = () => {}
+    vi.mocked(importSources).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/search']}>
+        <SearchPage />
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('tab', { name: 'Paste links' }))
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'https://pnwchords.com/song' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Extract and open' }))
+    await waitFor(() => expect(importSources).toHaveBeenCalled())
+    unmount()
+    finish({
+      session: { id: 'new-set', createdAt: 0, name: 'New', songs: [] },
+      items: [],
+      outcomes: [],
+      imported: 1,
+      attempted: 1,
+      firstNewIndex: 0,
+      failures: [],
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('builds one new set from several picked songs, in tray order', async () => {

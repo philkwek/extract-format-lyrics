@@ -23,6 +23,7 @@ import SearchResults from '../components/import/SearchResults'
 import SongTray from '../components/import/SongTray'
 import { Button, SegmentedControl, StatusBanner, Surface } from '../components/ui'
 import { useSeo } from '../lib/useSeo'
+import { useMountedRef } from '../lib/useMountedRef'
 import { useSongTray } from '../lib/useSongTray'
 import OfflineNotice from '../components/OfflineNotice'
 import { useOnlineStatus } from '../lib/useOnlineStatus'
@@ -68,12 +69,19 @@ export default function SearchPage() {
   const [pasteError, setPasteError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (targetSessionId) {
-      sessionStore.getSession(targetSessionId).then(setTargetSession)
+    if (!targetSessionId) return
+    let current = true
+    void sessionStore.getSession(targetSessionId).then((session) => {
+      if (current) setTargetSession(session)
+    })
+    return () => {
+      current = false
+      setTargetSession(null)
     }
   }, [targetSessionId])
 
   useEffect(() => () => searchAbortRef.current?.abort(), [])
+  const mountedRef = useMountedRef()
 
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
@@ -140,7 +148,7 @@ export default function SearchPage() {
       })
       trackSongImport('search', result.imported, 1)
       setAddedUrls((prev) => new Set(prev).add(candidate.url))
-      if (!result.session) return
+      if (!result.session || !mountedRef.current) return
       navigate(
         targetSessionId
           ? `${sessionPath(result.session)}?song=${result.firstNewIndex}`
@@ -160,7 +168,7 @@ export default function SearchPage() {
 
   const handleCreateFromTray = async () => {
     const session = await tray.create()
-    if (session) navigate(sessionPath(session))
+    if (session && mountedRef.current) navigate(sessionPath(session))
   }
 
   const handlePasteExtract = async () => {
@@ -194,6 +202,7 @@ export default function SearchPage() {
         setPasteError('None of these links could be added. Check the details below.')
         return
       }
+      if (!mountedRef.current) return
       navigate(
         targetSessionId
           ? `${sessionPath(result.session)}?song=${result.firstNewIndex}`

@@ -59,6 +59,7 @@ import OverlayDialog from '../components/ui/OverlayDialog'
 import { useSeo } from '../lib/useSeo'
 import { songCount } from '../lib/plural'
 import { UNDO_WINDOW_MS, usePendingRemoval } from '../lib/usePendingRemoval'
+import { useMountedRef } from '../lib/useMountedRef'
 import { useSongTray } from '../lib/useSongTray'
 import { useOnlineStatus } from '../lib/useOnlineStatus'
 import { useSyncState } from '../lib/useSyncState'
@@ -152,6 +153,7 @@ export default function HomePage() {
   }, [])
 
   useEffect(() => () => searchAbortRef.current?.abort(), [])
+  const mountedRef = useMountedRef()
 
   const [deleteError, setDeleteError] = useState<Session | null>(null)
 
@@ -273,7 +275,7 @@ export default function HomePage() {
         setGeneralError('None of these links could be added. Check the details below.')
         return
       }
-      navigate(sessionPath(result.session))
+      if (mountedRef.current) navigate(sessionPath(result.session))
     } catch {
       trackSongImport('pasted_link', 0, tokenCount)
       setGeneralError('Could not save all imported songs. Please try again.')
@@ -345,7 +347,7 @@ export default function HomePage() {
       const result = await importSources([sourceFromCandidate(candidate)], { requireAll: true })
       trackSongImport('search', result.imported, 1)
       if (result.session) {
-        navigate(sessionPath(result.session))
+        if (mountedRef.current) navigate(sessionPath(result.session))
         return
       }
       setCreatingFromUrl(null)
