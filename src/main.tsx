@@ -11,8 +11,10 @@ import { startLyricsSync, flushLyricsSync } from './lib/lyricsSync'
 import { startAccountSync, flushAccountSync } from './lib/accountSync'
 import { installStore } from './lib/installPrompt'
 import { prefetchPads } from './lib/prefetchPads'
+import { reloadOnStaleChunk } from './lib/staleChunk'
 import { resetServiceWorker, serviceWorkerResetRequested } from './lib/serviceWorker'
 
+reloadOnStaleChunk()
 startSetLinkSync()
 startLiveShareSync()
 startLyricsSync()
