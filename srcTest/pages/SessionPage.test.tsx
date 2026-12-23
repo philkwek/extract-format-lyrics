@@ -2185,4 +2185,17 @@ describe('SessionPage with several songs', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Remove Song 1' }), { key: 'Enter' })
     expect(selectedTab()).toContain('Song 0')
   })
+
+  it('shows a song another tab added when saving an edit', async () => {
+    await open()
+    saved.songs.push({ entryId: 'e3', url: songs[0].sourceUrl, title: 'Added elsewhere' })
+    press(/edit chords/i)
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByTitle('Delete A0'))
+    press('Remove')
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+    expect(screen.getAllByRole('tab')).toHaveLength(4)
+    expect(saved.songs).toHaveLength(4)
+    expect(labels(0)).toEqual(['B0', 'C0'])
+  })
 })

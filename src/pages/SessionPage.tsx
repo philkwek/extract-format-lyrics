@@ -238,6 +238,27 @@ export default function SessionPage() {
   const [prefsRevision, setPrefsRevision] = useState(0)
   const simplificationAttempts = useRef<Set<string>>(new Set())
   const sessionRef = useRef<Session | null>(null)
+  const loadSessionSongs = useCallback(async (nextSession: Session) => {
+    const map = new Map<string, Song>()
+    const origMap = new Map<string, Song>()
+    for (const item of nextSession.songs) {
+      const loaded = await songCache.getSong(item.url)
+      if (loaded) {
+        origMap.set(item.entryId || item.url, loaded)
+        map.set(item.entryId || item.url, applyItemSections(loaded, item))
+      }
+    }
+    setSongsData(map)
+    setOriginalSongs(origMap)
+    setLoadedSessionId(nextSession.id)
+    setReloadError(null)
+  }, [])
+
+  const adoptSession = useCallback((stored: Session) => {
+    sessionRef.current = stored
+    setSession(stored)
+  }, [])
+
   /** Saves a change to one set item, always starting from the latest set. */
   const updateSongItem = useCallback(
     async (entryId: string | undefined, change: (item: SessionSongItem) => SessionSongItem) => {
@@ -249,10 +270,23 @@ export default function SessionPage() {
       }
       sessionRef.current = updated
       setSession(updated)
-      await sessionStore.updateSession(updated)
+      const saved = await sessionStore.updateSession(updated, (stored) => ({
+        ...stored,
+        songs: stored.songs.map((item) => (item.entryId === entryId ? change(item) : item)),
+      }))
+      // Another tab or device changed the set too, so show the combined version.
+      if (
+        saved &&
+        sessionRef.current === updated &&
+        (saved.name !== updated.name ||
+          JSON.stringify(saved.songs) !== JSON.stringify(updated.songs))
+      ) {
+        adoptSession(saved)
+        await loadSessionSongs(saved)
+      }
       return updated
     },
-    [],
+    [adoptSession, loadSessionSongs],
   )
 
   const commitRemoval = useCallback(
@@ -260,13 +294,14 @@ export default function SessionPage() {
       if (payload.kind === 'song') {
         const latest = sessionRef.current
         if (!latest) return
-        const updated = {
-          ...latest,
-          songs: latest.songs.filter((song) => song.entryId !== payload.entryId),
-        }
-        await sessionStore.updateSession(updated)
-        sessionRef.current = updated
-        setSession(updated)
+        const withoutSong = (set: Session): Session => ({
+          ...set,
+          songs: set.songs.filter((song) => song.entryId !== payload.entryId),
+        })
+        const updated = withoutSong(latest)
+        const saved = (await sessionStore.updateSession(updated, withoutSong)) ?? updated
+        adoptSession(saved)
+        if (saved.songs.length !== updated.songs.length) await loadSessionSongs(saved)
         setRemovalError(null)
         return
       }
@@ -294,7 +329,7 @@ export default function SessionPage() {
       )
       setRemovalError(null)
     },
-    [updateSongItem],
+    [updateSongItem, adoptSession, loadSessionSongs],
   )
 
   const {
@@ -365,27 +400,6 @@ export default function SessionPage() {
 
   // Song index from ?song= query param, default 0
   const rawActiveIndex = Math.max(0, parseInt(searchParams.get('song') || '0', 10) || 0)
-
-  const loadSessionSongs = useCallback(async (nextSession: Session) => {
-    const map = new Map<string, Song>()
-    const origMap = new Map<string, Song>()
-    for (const item of nextSession.songs) {
-      const loaded = await songCache.getSong(item.url)
-      if (loaded) {
-        origMap.set(item.entryId || item.url, loaded)
-        map.set(item.entryId || item.url, applyItemSections(loaded, item))
-      }
-    }
-    setSongsData(map)
-    setOriginalSongs(origMap)
-    setLoadedSessionId(nextSession.id)
-    setReloadError(null)
-  }, [])
-
-  const adoptSession = useCallback((stored: Session) => {
-    sessionRef.current = stored
-    setSession(stored)
-  }, [])
 
   const following = Boolean(session?.liveSourceId)
   const handleSavePreview = useCallback(async () => {
