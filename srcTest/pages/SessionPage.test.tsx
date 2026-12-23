@@ -301,7 +301,7 @@ describe('SessionPage full screen mode', () => {
       fireEvent.click(await screen.findByRole('button', { name: /full screen/i }))
       const tabRow = screen.getByRole('tablist', { name: 'Songs in setlist' })
         .parentElement as HTMLElement
-      expect(tabRow.className).toContain('fullscreen-compact-row')
+      expect(tabRow.classList.contains('fullscreen-compact-row')).toBe(true)
       expect(tabRow.className).not.toContain('grid')
     } finally {
       window.matchMedia = originalMatchMedia
@@ -375,9 +375,7 @@ describe('SessionPage full screen mode', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Start presentation' }))
 
-    expect(
-      screen.getByRole('heading', { name: 'Start presentation mode for lyrics' }),
-    ).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Start presentation mode for lyrics' })).toBeTruthy()
     expect(screen.getByText('Just like a PowerPoint presentation.')).toBeTruthy()
     expect(screen.getByText('Present on this device')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Open presenter window' })).toBeTruthy()

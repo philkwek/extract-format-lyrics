@@ -32,6 +32,7 @@ import {
   type SessionSongItem,
 } from '../lib/sessionStore'
 import { songCache } from '../lib/songCache'
+import { classes } from '../lib/classes'
 import { ensureLiveShareFresh } from '../lib/liveShareSync'
 import { ensureSetLinkFresh } from '../lib/setLinkSync'
 import { isSetLinkId } from '../lib/setLinkIdentity'
@@ -965,6 +966,14 @@ export default function SessionPage() {
     if (!isFullScreen) return
     fullScreenScrollRef.current?.focus({ preventScroll: true })
   }, [isFullScreen])
+
+  // Changing song makes the old page inert, which drops its focus.
+  useEffect(() => {
+    if (!isFullScreen) return
+    const focused = document.activeElement
+    if (focused && focused !== document.body && !focused.closest('[inert]')) return
+    fullScreenScrollRef.current?.focus({ preventScroll: true })
+  }, [isFullScreen, currentEntryId])
 
   useEffect(() => {
     if (!isFullScreen) return
@@ -2020,9 +2029,10 @@ export default function SessionPage() {
           isFullScreen
             ? isPhonePortrait
               ? 'grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-[var(--ui-border)] px-3 py-2'
-              : `flex shrink-0 items-center gap-2 border-b border-[var(--ui-border)] px-2${
-                  isPhoneLandscape ? 'fullscreen-compact-row' : ''
-                }`
+              : classes(
+                  'flex shrink-0 items-center gap-2 border-b border-[var(--ui-border)] px-2',
+                  isPhoneLandscape && 'fullscreen-compact-row',
+                )
             : 'flex items-center gap-2 border-y border-[var(--ui-border)] py-3'
         }
       >
@@ -2211,7 +2221,7 @@ export default function SessionPage() {
             onClick={handleExitFullScreen}
             title="Exit full screen"
             aria-label="Exit full screen"
-            className={`shrink-0${isPhonePortrait ? 'col-start-2 row-start-1' : ''}`}
+            className={classes('shrink-0', isPhonePortrait && 'col-start-2 row-start-1')}
           >
             <span className="hidden lg:inline">Exit full screen</span>
           </Button>
