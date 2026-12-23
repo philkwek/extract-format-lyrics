@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { AppWindow, Check, Copy, Monitor } from 'lucide-react'
+import { POPUP_BLOCKED } from '../lib/presenterWindow'
 import type { Session } from '../lib/sessionStore'
 import type { Song } from '../types/song'
 import { Button } from './ui'
@@ -56,7 +57,7 @@ export default function PresentationModal({
     setError(null)
     const features = 'popup,width=1280,height=720'
     if (isPublished && publicationId) {
-      window.open(presenterUrl(publicationId), '_blank', features)
+      if (!window.open(presenterUrl(publicationId), '_blank', features)) setError(POPUP_BLOCKED)
       return
     }
     // Opened before publishing so the click still counts as a user gesture.
@@ -68,7 +69,7 @@ export default function PresentationModal({
     }
     const url = presenterUrl(result.id)
     if (win) win.location.href = url
-    else window.open(url, '_blank', features)
+    else if (!window.open(url, '_blank', features)) setError(POPUP_BLOCKED)
   }
 
   return (

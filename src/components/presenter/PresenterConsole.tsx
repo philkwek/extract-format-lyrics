@@ -8,6 +8,7 @@ import {
 import { BLANK_SECTION, stepPresenter } from '../../lib/presenterNavigation'
 import { applyPresenterEdits, isSectionEdited, usePresenterEdits } from '../../lib/presenterEdits'
 import { usePresenterDisplay, type PresenterDisplay } from '../../lib/presenterSettings'
+import { POPUP_BLOCKED } from '../../lib/presenterWindow'
 import type { PresenterFeedState } from '../../lib/usePresenterFeed'
 import type { SharedLyricsSection } from '../../types/song'
 import ThemeToggle from '../ThemeToggle'
@@ -41,13 +42,50 @@ function reconcileSectionIndex(
   return movedIndex >= 0 ? movedIndex : clamped
 }
 
+interface SavedPosition {
+  projectedId: string | null
+  sectionIndex: number
+  blackout: boolean
+}
+
+function positionKey(id: string): string {
+  return `presenter.position:${id}`
+}
+
+/** A reload or a narrow window remounts the console, and the projector must not move. */
+function loadPosition(id: string): SavedPosition | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(positionKey(id)) ?? 'null')
+    if (
+      (typeof saved?.projectedId === 'string' || saved?.projectedId === null) &&
+      Number.isInteger(saved.sectionIndex) &&
+      typeof saved.blackout === 'boolean'
+    ) {
+      return saved
+    }
+  } catch {
+    // Storage blocked or corrupt: start fresh.
+  }
+  return null
+}
+
+function savePosition(id: string, position: SavedPosition): void {
+  try {
+    sessionStorage.setItem(positionKey(id), JSON.stringify(position))
+  } catch {
+    // Storage blocked: the position just isn't kept.
+  }
+}
+
 export default function PresenterConsole({ id, feed, onSwitchToAuto }: PresenterConsoleProps) {
   const [display, patchDisplay] = usePresenterDisplay()
-  const [projectedId, setProjectedId] = useState<string | null>(null)
-  const [sectionIndex, setSectionIndex] = useState(() =>
-    display.lyricsView === 'sections' ? BLANK_SECTION : 0,
+  const [saved] = useState(() => loadPosition(id))
+  const [projectedId, setProjectedId] = useState(saved?.projectedId ?? null)
+  const [sectionIndex, setSectionIndex] = useState(
+    saved?.sectionIndex ?? (display.lyricsView === 'sections' ? BLANK_SECTION : 0),
   )
-  const [blackout, setBlackout] = useState(false)
+  const [blackout, setBlackout] = useState(saved?.blackout ?? false)
+  const [popupBlocked, setPopupBlocked] = useState(false)
   const [outputOpen, setOutputOpen] = useState(false)
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   const [pendingSongSwitch, setPendingSongSwitch] = useState<string | null>(null)
@@ -61,12 +99,20 @@ export default function PresenterConsole({ id, feed, onSwitchToAuto }: Presenter
     [feed.lyrics, edits],
   )
   const songs = useMemo(() => effectiveLyrics?.songs ?? [], [effectiveLyrics])
-  const selectedSong = projectedId
-    ? songs.find((song) => song.entryId === projectedId)
-    : undefined
+  const selectedSong = projectedId ? songs.find((song) => song.entryId === projectedId) : undefined
   const hostSong = songs.find((song) => song.entryId === feed.currentEntryId)
   const fallbackSong = projectedId === null ? (hostSong ?? songs[0]) : songs[0]
   const projectedSong = selectedSong ?? fallbackSong ?? null
+  // Host updates and local edits can both move sections, so follow the one on screen.
+  const [lastProjected, setLastProjected] = useState(projectedSong)
+  if (projectedSong !== lastProjected) {
+    setLastProjected(projectedSong)
+    if (projectedSong && projectedSong.entryId === lastProjected?.entryId) {
+      setSectionIndex(
+        reconcileSectionIndex(lastProjected.sections, sectionIndex, projectedSong.sections),
+      )
+    }
+  }
   const missingSelection = projectedId !== null && !selectedSong
   const sectionCount = projectedSong?.sections.length ?? 0
   const baseSectionIndex = missingSelection
@@ -89,28 +135,37 @@ export default function PresenterConsole({ id, feed, onSwitchToAuto }: Presenter
     : undefined
   const isEditing = Boolean(editingHostSong && editingCurrentSong)
 
-  const outputState = useMemo<OutputState>(
-    () => ({
-      setName: effectiveLyrics?.name ?? '',
-      song: projectedSong,
-      view: display.lyricsView,
-      sectionIndex: effectiveSectionIndex,
-      display,
-      blackout,
-    }),
-    [effectiveLyrics?.name, projectedSong, display, effectiveSectionIndex, blackout],
+  // Until lyrics arrive, an output window that is already open keeps what it shows.
+  const waiting = !feed.lyrics && (feed.status === 'loading' || feed.status === 'lost')
+  const outputState = useMemo<OutputState | null>(
+    () =>
+      waiting
+        ? null
+        : {
+            setName: effectiveLyrics?.name ?? '',
+            song: projectedSong,
+            view: display.lyricsView,
+            sectionIndex: effectiveSectionIndex,
+            display,
+            blackout,
+          },
+    [waiting, effectiveLyrics?.name, projectedSong, display, effectiveSectionIndex, blackout],
   )
   const stateRef = useRef(outputState)
 
   useEffect(() => {
     stateRef.current = outputState
-    channelRef.current?.publish(outputState)
+    if (outputState) channelRef.current?.publish(outputState)
   }, [outputState])
+
+  useEffect(() => {
+    savePosition(id, { projectedId, sectionIndex, blackout })
+  }, [id, projectedId, sectionIndex, blackout])
 
   useEffect(() => {
     const channel = createConsoleChannel(id, () => stateRef.current)
     channelRef.current = channel
-    channel.publish(stateRef.current)
+    if (stateRef.current) channel.publish(stateRef.current)
     const off = channel.onOutputChange(setOutputOpen)
     return () => {
       off()
@@ -137,6 +192,8 @@ export default function PresenterConsole({ id, feed, onSwitchToAuto }: Presenter
   useEffect(() => {
     if (isEditing) return
     const onKeyDown = (event: KeyboardEvent) => {
+      // A focused control, such as a segmented control, already used this key.
+      if (event.defaultPrevented) return
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
       const target = event.target as HTMLElement | null
       if (
@@ -219,13 +276,17 @@ export default function PresenterConsole({ id, feed, onSwitchToAuto }: Presenter
   }, [])
 
   const openOutput = useCallback(() => {
-    outputWindowRef.current = window.open(
-      `/present/${id}/output`,
-      `presenter-output-${id}`,
-      'popup,width=1280,height=720',
-    )
+    // An empty address finds a window that is already open without reloading it.
+    const win = window.open('', `presenter-output-${id}`, 'popup,width=1280,height=720')
+    setPopupBlocked(!win)
+    if (!win) return
+    outputWindowRef.current = win
+    if (win.location.href === 'about:blank') win.location.href = `/present/${id}/output`
+    win.focus()
+    // From here on only the operator changes the song on screen.
+    if (projectedSong) setProjectedId(projectedSong.entryId)
     trackEvent('presenter_output_opened', {})
-  }, [id])
+  }, [id, projectedSong])
 
   const switchToAuto = () => {
     // The channel reaches windows left open across a reload; the handle is a backup.
@@ -261,6 +322,12 @@ export default function PresenterConsole({ id, feed, onSwitchToAuto }: Presenter
         </div>
       )}
 
+      {popupBlocked && (
+        <div className="px-6 pt-4">
+          <StatusBanner tone="warning">{POPUP_BLOCKED}</StatusBanner>
+        </div>
+      )}
+
       <div className="grid min-h-0 flex-1 grid-cols-[1.5fr_6fr_2.5fr] gap-6 p-6">
         <PresenterSongList
           songs={songs}
@@ -278,24 +345,10 @@ export default function PresenterConsole({ id, feed, onSwitchToAuto }: Presenter
             hasSavedEdit={isEdited(editingHostSong.entryId)}
             onCancel={() => setEditingEntryId(null)}
             onSave={(sections) => {
-              if (projectedSong?.entryId === editingHostSong.entryId) {
-                setSectionIndex((prev) =>
-                  reconcileSectionIndex(editingCurrentSong.sections, prev, sections),
-                )
-              }
               saveEdit(editingHostSong.entryId, sections, editingHostSong.sections)
               setEditingEntryId(null)
             }}
             onReset={() => {
-              if (projectedSong?.entryId === editingHostSong.entryId) {
-                setSectionIndex((prev) =>
-                  reconcileSectionIndex(
-                    editingCurrentSong.sections,
-                    prev,
-                    editingHostSong.sections,
-                  ),
-                )
-              }
               resetEdit(editingHostSong.entryId)
               setEditingEntryId(null)
             }}

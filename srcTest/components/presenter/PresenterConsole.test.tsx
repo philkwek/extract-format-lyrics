@@ -89,6 +89,7 @@ function createMemoryEditsStore(): PresenterEditsStore {
 beforeEach(() => {
   sent.length = 0
   localStorage.clear()
+  sessionStorage.clear()
   setPresenterEditsStoreForTesting(createMemoryEditsStore())
   document.documentElement.classList.remove('dark')
   vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
@@ -545,5 +546,78 @@ describe('PresenterConsole', () => {
     expect(screen.getByRole('button', { name: /Verse 1/ }).getAttribute('aria-pressed')).toBe(
       'true',
     )
+  })
+
+  it('does not move the projection when an arrow key changes a focused setting', () => {
+    renderConsole()
+    fireEvent.click(screen.getByRole('button', { name: /Verse 1/ }))
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Normal case' }), { key: 'ArrowRight' })
+
+    expect(lastState()).toMatchObject({ sectionIndex: 0, display: { caps: true } })
+  })
+
+  it('stays on the same section when the host adds one before it', () => {
+    const { rerender } = renderConsole()
+    fireEvent.click(screen.getByRole('button', { name: /Chorus/ }))
+
+    const [first, second] = lyrics.songs
+    const sections = [{ label: 'Intro', lines: ['New line'] }, ...first.sections]
+    rerender(
+      <PresenterConsole
+        id="pub-1"
+        feed={{ ...live(), lyrics: { ...lyrics, songs: [{ ...first, sections }, second] } }}
+        onSwitchToAuto={vi.fn()}
+      />,
+    )
+
+    expect(lastState().sectionIndex).toBe(2)
+  })
+
+  it('keeps the position and blackout across a remount, and sends nothing while loading', () => {
+    const first = renderConsole()
+    fireEvent.click(screen.getByRole('button', { name: /Second Song/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Bridge/ }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    first.unmount()
+    sent.length = 0
+
+    const second = renderConsole({ status: 'loading', lyrics: null, currentEntryId: null })
+    expect(sent.some((message) => (message as { type: string }).type === 'state')).toBe(false)
+
+    second.rerender(<PresenterConsole id="pub-1" feed={live()} onSwitchToAuto={vi.fn()} />)
+    expect(lastState()).toMatchObject({
+      song: { entryId: 'entry-2' },
+      sectionIndex: 0,
+      blackout: true,
+    })
+  })
+
+  it('focuses an open output window without reloading it, then stops following the host', () => {
+    const win = { location: { href: 'about:blank' }, focus: vi.fn(), close: vi.fn() }
+    const open = vi.fn(() => win)
+    vi.stubGlobal('open', open)
+    const { rerender } = renderConsole()
+    const button = screen.getByRole('button', { name: 'Open presenter window' })
+
+    fireEvent.click(button)
+    expect(win.location.href).toBe('/present/pub-1/output')
+    win.location.href = 'https://example.test/present/pub-1/output'
+    fireEvent.click(button)
+    expect(win.location.href).toBe('https://example.test/present/pub-1/output')
+    expect(win.focus).toHaveBeenCalledTimes(2)
+
+    rerender(<PresenterConsole id="pub-1" feed={live('entry-2')} onSwitchToAuto={vi.fn()} />)
+    expect(lastState()).toMatchObject({ song: { entryId: 'entry-1' } })
+  })
+
+  it('says when the browser blocks the output window', () => {
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => null),
+    )
+    renderConsole()
+    fireEvent.click(screen.getByRole('button', { name: 'Open presenter window' }))
+    expect(screen.getByText(/Allow pop-ups for this site/)).toBeTruthy()
   })
 })

@@ -49,7 +49,7 @@ function channelName(id: string): string {
 /** The console side: sends state and tracks whether an output window has said hello. */
 export function createConsoleChannel(
   id: string,
-  getState: () => OutputState,
+  getState: () => OutputState | null,
   createChannel: CreateChannel = broadcastChannel,
 ): ConsoleChannel {
   const channel = createChannel(channelName(id))
@@ -66,8 +66,11 @@ export function createConsoleChannel(
     channel.onmessage = (event: MessageEvent) => {
       const message = event.data as { type?: unknown } | null
       if (message?.type === 'hello') {
-        const reply: ConsoleToOutput = { type: 'state', state: getState() }
-        channel.postMessage(reply)
+        const state = getState()
+        if (state) {
+          const reply: ConsoleToOutput = { type: 'state', state }
+          channel.postMessage(reply)
+        }
         setOpen(true)
       } else if (message?.type === 'bye') {
         setOpen(false)
