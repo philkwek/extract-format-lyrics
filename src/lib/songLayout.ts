@@ -1,4 +1,5 @@
 import type { Line, Section } from '../types/song'
+import { chordLineText } from './chords'
 
 export type SheetColumns = 1 | 2 | 3 | 4
 
@@ -31,7 +32,7 @@ export function getLineDisplayWidth(line: Line): number {
   }
 
   if (line.kind === 'chords-only') {
-    return line.chords.join('   ').length
+    return chordLineText(line).length
   }
 
   if (!line.text && line.chords.length === 0) {

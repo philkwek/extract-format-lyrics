@@ -809,10 +809,9 @@ html.dark body {
 
 .print-line--chords {
   padding: 2px 0;
-  font-weight: 700;
   white-space: pre-wrap;
   overflow-wrap: break-word;
-  color: #255283;
+  color: #262626;
 }
 
 .print-line--tab {

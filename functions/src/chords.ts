@@ -74,3 +74,26 @@ export function isChordLine(line: string): boolean {
   const chordCount = tokens.filter(isChord).length
   return chordCount / tokens.length >= 0.6
 }
+
+/** The text before, between and after the chords of a chords-only line. */
+export function chordLineGaps({ chords, marks }: { chords: string[]; marks?: string[] }): string[] {
+  if (marks?.length === chords.length + 1) return marks
+  return ['', ...chords.map((_, i) => (i < chords.length - 1 ? '   ' : ''))]
+}
+
+/** Drops a chord but keeps the beats around it. */
+export function removeChordFromLine<T extends { chords: string[]; marks?: string[] }>(
+  line: T,
+  index: number,
+): T {
+  const chords = line.chords.filter((_, i) => i !== index)
+  if (!line.marks) return { ...line, chords }
+  const marks = [...line.marks]
+  marks.splice(index, 2, marks[index] + marks[index + 1])
+  return { ...line, chords, marks }
+}
+
+export function chordLineText(line: { chords: string[]; marks?: string[] }): string {
+  const gaps = chordLineGaps(line)
+  return gaps[0] + line.chords.map((chord, i) => chord + gaps[i + 1]).join('')
+}

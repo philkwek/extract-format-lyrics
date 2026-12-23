@@ -9,7 +9,7 @@ import { adapterForUrl } from './scraper.js'
 import { deduplicateSongSections, normalizeSongText } from './normalizer.js'
 import { elapsedMs, recordTiming } from './metrics.js'
 
-export const SIMPLIFICATION_CACHE_VERSION = 'simplification-v3'
+export const SIMPLIFICATION_CACHE_VERSION = 'simplification-v4'
 export const SIMPLIFICATION_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 export const SIMPLIFICATION_UNAVAILABLE_TTL_MS = 5 * 60 * 1000
 export const SIMPLIFICATION_CACHE_MAX_ENTRIES = 100

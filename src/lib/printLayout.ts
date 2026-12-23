@@ -1,4 +1,5 @@
 import type { Line, Section } from '../types/song'
+import { chordLineText } from './chords'
 import { wrapLyricLine } from './lyricWrap'
 
 /**
@@ -57,7 +58,7 @@ export function estimatePrintSectionHeight(
 function estimatePrintLineHeight(line: Line, fontSizePx: number, widthCh: number): number {
   if (line.kind === 'tab') return 12 * 1.5 + 2
   if (line.kind === 'chords-only') {
-    const text = line.chords.join('   ')
+    const text = chordLineText(line)
     const rows = Math.max(1, Math.ceil(text.length / Math.max(1, widthCh)))
     return rows * fontSizePx * 1.5 + 4
   }

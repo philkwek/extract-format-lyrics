@@ -1,4 +1,6 @@
+import { Fragment } from 'react'
 import type { Line, Section } from '../../types/song'
+import { chordLineGaps } from '../../lib/chords'
 import { wrapLyricLine } from '../../lib/lyricWrap'
 import LyricLine from '../sheet/LyricLine'
 
@@ -8,7 +10,18 @@ function PrintLine({ line, widthCh }: { line: Line; widthCh: number }) {
   }
 
   if (line.kind === 'chords-only') {
-    return <div className="print-line print-line--chords">{line.chords.join('   ')}</div>
+    const gaps = chordLineGaps(line)
+    return (
+      <div className="print-line print-line--chords">
+        {gaps[0]}
+        {line.chords.map((chord, index) => (
+          <Fragment key={index}>
+            <span className="print-chord font-bold">{chord}</span>
+            {gaps[index + 1]}
+          </Fragment>
+        ))}
+      </div>
+    )
   }
 
   if (!line.text.trim() && line.chords.length === 0) {

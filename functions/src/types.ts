@@ -24,7 +24,8 @@ export type Line =
       /** True only when this line was created by splitting the preceding lyric line. */
       splitFromPrevious?: boolean
     }
-  | { kind: 'chords-only'; chords: string[] }
+  /** `marks` is the text around the chords (bar lines, strum slashes), one longer than `chords`. */
+  | { kind: 'chords-only'; chords: string[]; marks?: string[] }
   /** Tab / other preformatted text: rendered monospace, never transposed. */
   | { kind: 'tab'; raw: string }
 

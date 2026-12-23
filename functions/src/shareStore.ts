@@ -69,7 +69,9 @@ export function isLine(value: unknown): value is Line {
   if (value.kind === 'chords-only') {
     return (
       Array.isArray(value.chords) &&
-      value.chords.every((chord) => typeof chord === 'string')
+      value.chords.every((chord) => typeof chord === 'string') &&
+      (value.marks === undefined ||
+        (Array.isArray(value.marks) && value.marks.every((mark) => typeof mark === 'string')))
     )
   }
   if (value.kind === 'tab') {

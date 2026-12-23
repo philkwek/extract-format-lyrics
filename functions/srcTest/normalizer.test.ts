@@ -117,8 +117,19 @@ I've been set free
     ])
   })
 
-  it('reads bar lines and strums as chords, not lyrics', () => {
+  it('reads bar lines and strums as chords and keeps the timing', () => {
     expect(normalizeSongText('[Verse]\n| G / / / | C / / / |\n[Chorus]\nG\nhello')[0].lines).toEqual([
+      { kind: 'chords-only', chords: ['G', 'C'], marks: ['| ', ' / / / | ', ' / / / |'] },
+    ])
+  })
+
+  it('keeps repeated bars, which are timing and not duplicates', () => {
+    const bar = 'G ///// |'
+    expect(normalizeSongText(`[Intro]\n${bar}\n${bar}`)[0].lines).toHaveLength(2)
+  })
+
+  it('adds no marks to a plain chord line', () => {
+    expect(normalizeSongText('[Intro]\nG  C (To Chorus)')[0].lines).toEqual([
       { kind: 'chords-only', chords: ['G', 'C'] },
     ])
   })

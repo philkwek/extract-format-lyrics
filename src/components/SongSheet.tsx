@@ -17,6 +17,7 @@ import {
   TITLE_BLOCK_WEIGHT,
   type SheetColumns,
 } from '../lib/songLayout'
+import { chordLineGaps } from '../lib/chords'
 import { getLyricSplitPositions } from '../lib/lineSplit'
 import { wrapLyricLine } from '../lib/lyricWrap'
 
@@ -78,9 +79,9 @@ function renderLine(
   selectedChordIndex?: number,
   controls?: {
     measurementKey?: string
-    isOverflowing: boolean
-    isSplitting: boolean
-    canMergeWithPrevious: boolean
+    isOverflowing?: boolean
+    isSplitting?: boolean
+    canMergeWithPrevious?: boolean
     /** When set, lyric lines are wrapped to this many character cells. */
     wrapWidthCh?: number
     onStartSplit?: () => void
@@ -101,15 +102,18 @@ function renderLine(
   }
 
   if (line.kind === 'chords-only') {
+    const gaps = chordLineGaps(line)
     return (
       <div
         key={key}
         data-sheet-line
-        className="py-0.5 font-mono font-bold whitespace-pre text-[#255283] dark:text-amber-400"
+        className={`py-0.5 font-mono text-neutral-800 dark:text-[#d4d4d4] ${
+          line.marks && controls?.wrapWidthCh !== undefined ? 'whitespace-pre-wrap' : 'whitespace-pre'
+        }`}
       >
+        {gaps[0]}
         {line.chords.map((chord, cIdx) => (
           <span key={cIdx}>
-            {cIdx > 0 && '   '}
             <span
               onClick={
                 onChordClick
@@ -120,14 +124,15 @@ function renderLine(
                   : undefined
               }
               title={onChordClick ? 'Click to edit or delete chord' : undefined}
-              className={
+              className={`font-bold text-[#255283] dark:text-amber-400 ${
                 onChordClick
                   ? '-mx-0.5 inline-block cursor-pointer rounded border-b border-dashed border-[#3368A0]/70 px-0.5 transition-colors hover:bg-[#3368A0]/15 hover:underline dark:border-amber-500/70 dark:hover:bg-amber-400/25'
-                  : undefined
-              }
+                  : ''
+              }`}
             >
               {chord}
             </span>
+            {gaps[cIdx + 1]}
           </span>
         ))}
       </div>
@@ -732,7 +737,7 @@ export default function SongSheet({
                                     }
                                   : undefined,
                             }
-                          : undefined,
+                          : { wrapWidthCh: columnWrapWidthCh },
                       ),
                     )}
                   </div>

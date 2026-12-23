@@ -50,6 +50,7 @@ import {
   saveSongPrefs,
   type SongDisplayPrefs,
 } from '../lib/songPrefs'
+import { removeChordFromLine } from '../lib/chords'
 import { transposeSong, transposeChord, keyUsesFlats } from '../lib/transpose'
 import { songCount } from '../lib/plural'
 import { keyOffset } from '../lib/keys'
@@ -1361,10 +1362,7 @@ export default function SessionPage() {
             }
           }
           if (ln.kind === 'chords-only') {
-            return {
-              ...ln,
-              chords: ln.chords.filter((_, cIdx) => cIdx !== chordIndex),
-            }
+            return removeChordFromLine(ln, chordIndex)
           }
           return ln
         }),

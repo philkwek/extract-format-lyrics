@@ -172,6 +172,36 @@ describe('buildSetPdf', () => {
     expect(drawn).toContain(raw)
   })
 
+  it('colours the chords of a timed line and draws its bars like lyrics', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false }) as Response),
+    )
+    const drawText = vi.spyOn(PDFPage.prototype, 'drawText')
+    const input = makeInput()
+    const lines: Section['lines'] = [
+      { kind: 'chords-only', chords: ['G', 'A'], marks: ['| ', ' /// | ', ' // |'] },
+    ]
+    input.songPages = [
+      {
+        ...input.songPages[0],
+        page: {
+          fontSizePx: 14,
+          columns: 1,
+          columnsData: [[{ type: 'Intro', label: 'Intro', lines }]],
+        },
+      },
+    ]
+
+    await buildSetPdf(input)
+
+    const colorOf = (text: string) =>
+      JSON.stringify(drawText.mock.calls.find((call) => call[0] === text)?.[1]?.color)
+    expect(colorOf('G')).toBe(colorOf('A'))
+    expect(colorOf(' /// | ')).toBe(colorOf(' // |'))
+    expect(colorOf('G')).not.toBe(colorOf(' // |'))
+  })
+
   it('uses a TrueType font that has the letters of the song', async () => {
     const fetchMock = vi.fn(async (url: string) => ({ ok: false, url }) as Response)
     vi.stubGlobal('fetch', fetchMock)

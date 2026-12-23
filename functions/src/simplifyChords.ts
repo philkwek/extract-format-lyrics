@@ -139,7 +139,7 @@ export function simplifySections(sections: Section[]): { sections: Section[]; ch
           return simplified
         })
         return {
-          kind: 'chords-only',
+          ...line,
           chords: newChords,
         }
       }

@@ -1,5 +1,5 @@
 import type { Section, SectionType, Line, ChordPlacement } from './types.js'
-import { chordText, isChord, isChordLine } from './chords.js'
+import { chordLineText, chordText, isChord, isChordLine } from './chords.js'
 import { detectSongKeyFromSections } from './keyDetector.js'
 
 const SECTION_HEADER_PATTERNS: Array<{ regex: RegExp; type: SectionType }> = [
@@ -83,6 +83,20 @@ export function extractChordsWithPositions(chordLine: string): ChordPlacement[] 
     .map((match) => ({ pos: match.index, chord: match[0] }))
 }
 
+/** The text around the chords, kept only when bar lines or strums give the timing. */
+function timingMarks(line: string, placements: ChordPlacement[]): string[] | undefined {
+  if (!/\||(^|\s)\/+(?=\s|$)/.test(line)) return undefined
+  const marks: string[] = []
+  let end = 0
+  for (const { pos, chord } of placements) {
+    marks.push(line.slice(end, pos))
+    end = pos + chord.length
+  }
+  marks.push(line.slice(end).trimEnd())
+  marks[0] = marks[0].trimStart()
+  return marks
+}
+
 /**
  * Normalizes plain or formatted song text into structured sections and lines.
  */
@@ -145,12 +159,15 @@ export function normalizeSongText(rawText: string): Section[] {
         continue
       } else {
         // Chords only
-        const chordTokens = extractChordsWithPositions(line).map(({ chord }) => chord)
+        const placements = extractChordsWithPositions(line)
+        const chordTokens = placements.map(({ chord }) => chord)
 
         if (chordTokens.length > 0) {
+          const marks = timingMarks(line, placements)
           currentSection.lines.push({
             kind: 'chords-only',
             chords: chordTokens,
+            ...(marks && { marks }),
           })
         }
         i++
@@ -205,9 +222,9 @@ export function areLinesIdentical(a: Line, b: Line): boolean {
     return a.raw.trim() === (b as { raw: string }).raw.trim()
   }
   if (a.kind === 'chords-only') {
-    const bChords = (b as { chords: string[] }).chords
-    if (a.chords.length !== bChords.length) return false
-    return a.chords.every((c, idx) => c === bChords[idx])
+    const other = b as Extract<Line, { kind: 'chords-only' }>
+    if (a.chords.length !== other.chords.length) return false
+    return chordLineText(a) === chordLineText(other)
   }
   if (a.kind === 'lyric') {
     const bLyric = b as { text: string; chords: ChordPlacement[] }
@@ -228,6 +245,9 @@ export function areLinesIdentical(a: Line, b: Line): boolean {
   return false
 }
 
+/** A repeated bar is played twice, so it is never a duplicate. */
+const isTimed = (line: Line) => line.kind === 'chords-only' && Boolean(line.marks)
+
 export function deduplicateSectionLines(lines: Line[]): Line[] {
   const result: Line[] = []
   for (const line of lines) {
@@ -236,12 +256,13 @@ export function deduplicateSectionLines(lines: Line[]): Line[] {
       continue
     }
     const prev = result[result.length - 1]
-    if (areLinesIdentical(prev, line)) {
+    if (!isTimed(line) && areLinesIdentical(prev, line)) {
       continue
     }
     // Also check if prev is an empty spacer line and the line before it is identical
     if (
       result.length >= 2 &&
+      !isTimed(line) &&
       prev.kind === 'lyric' &&
       prev.text.trim() === '' &&
       prev.chords.length === 0 &&
@@ -266,7 +287,10 @@ export function deduplicateRepeatedBlocks(lines: Line[]): Line[] {
       for (let start = 0; start <= n - 2 * blockSize; start++) {
         let isIdentical = true
         for (let k = 0; k < blockSize; k++) {
-          if (!areLinesIdentical(current[start + k], current[start + blockSize + k])) {
+          if (
+            isTimed(current[start + k]) ||
+            !areLinesIdentical(current[start + k], current[start + blockSize + k])
+          ) {
             isIdentical = false
             break
           }

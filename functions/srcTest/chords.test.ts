@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { isChord, isChordLine, noteToIndex, parseChord } from '../src/chords'
+import {
+  chordLineText,
+  isChord,
+  isChordLine,
+  noteToIndex,
+  parseChord,
+  removeChordFromLine,
+} from '../src/chords'
 
 describe('noteToIndex', () => {
   it('maps natural, sharp and flat notes', () => {
@@ -49,5 +56,18 @@ describe('isChordLine', () => {
   it('rejects lyric lines', () => {
     expect(isChordLine('Amazing grace how sweet the sound')).toBe(false)
     expect(isChordLine('')).toBe(false)
+  })
+})
+
+describe('chord lines with timing marks', () => {
+  const line = { chords: ['G', 'A', 'D'], marks: ['', ' /// | ', ' // ', ' // |'] }
+
+  it('rebuilds the line as written', () => {
+    expect(chordLineText(line)).toBe('G /// | A // D // |')
+    expect(chordLineText({ chords: ['G', 'A'] })).toBe('G   A')
+  })
+
+  it('keeps the beats when a chord is deleted', () => {
+    expect(chordLineText(removeChordFromLine(line, 1))).toBe('G /// |  // D // |')
   })
 })

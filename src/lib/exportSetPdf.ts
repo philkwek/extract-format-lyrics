@@ -1,5 +1,6 @@
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage, type RGB } from 'pdf-lib'
+import { chordLineGaps, chordLineText } from './chords'
 import { isMobileOrTablet } from './device'
 import { wrapLyricLine } from './lyricWrap'
 import {
@@ -772,18 +773,35 @@ function drawPrintLine(
   }
 
   if (line.kind === 'chords-only') {
-    const raw = line.chords.join('   ')
+    const raw = chordLineText(line)
     const rows = wrapTextPx(raw, columnWidthPx, fonts.monoBold, fontSizePx, fonts.cjk)
+    // Wrapping only drops spaces, so chords are found by counting the other characters.
+    const gaps = chordLineGaps(line)
+    const isChordChar = [gaps[0], ...line.chords.flatMap((chord, i) => [chord, gaps[i + 1]])]
+      .flatMap((piece, i) => Array.from(piece.replace(/\s/g, ''), () => i % 2 === 1))
+    let charIndex = 0
     let y = topPx
     for (const row of rows) {
-      drawSafeText(page, row, {
-        xPx,
-        topPx: y + fontSizePx * 1.15,
-        fontSizePx,
-        font: fonts.monoBold,
-        cjkFonts: fonts.cjk,
-        color: COLORS.chord,
-      })
+      const runs: { text: string; chord: boolean }[] = []
+      for (const ch of row) {
+        const chord = /\s/.test(ch) ? false : isChordChar[charIndex++]
+        const last = runs[runs.length - 1]
+        if (last?.chord === chord) last.text += ch
+        else runs.push({ text: ch, chord })
+      }
+      let runX = xPx
+      for (const run of runs) {
+        const font = run.chord ? fonts.monoBold : fonts.monoRegular
+        drawSafeText(page, run.text, {
+          xPx: runX,
+          topPx: y + fontSizePx * 1.15,
+          fontSizePx,
+          font,
+          cjkFonts: fonts.cjk,
+          color: run.chord ? COLORS.chord : COLORS.body,
+        })
+        runX += measureTextPx(run.text, font, fontSizePx, fonts.cjk)
+      }
       y += fontSizePx * 1.5
     }
     return rows.length * fontSizePx * 1.5 + 4
