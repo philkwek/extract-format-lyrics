@@ -10,8 +10,9 @@ import { subscribeSharedLyrics } from '../../src/lib/lyricsLive'
 
 const config = { apiKey: 'k', appId: 'a', projectId: 'p' }
 
-function snapshot(data?: Record<string, unknown>) {
+function snapshot(data?: Record<string, unknown>, fromCache = false) {
   return {
+    metadata: { fromCache },
     exists: () => data !== undefined,
     data: () => data,
   }
@@ -93,6 +94,20 @@ describe('subscribeSharedLyrics', () => {
 
     env.handlers.onNext(snapshot({ rev: 7, currentEntryId: null }))
     expect(onUpdate).toHaveBeenLastCalledWith({ rev: null, currentEntryId: null })
+  })
+
+  it('treats an empty cached snapshot as a failed listener, not a deleted link', async () => {
+    vi.mocked(firebaseConfig).mockReturnValue(config)
+    const env = setupFirestore()
+    const onUpdate = vi.fn()
+    const onError = vi.fn()
+
+    subscribeSharedLyrics('pub-1', { onUpdate, onError })
+    await vi.waitFor(() => expect(env.onSnapshot).toHaveBeenCalled())
+
+    env.handlers.onNext(snapshot(undefined, true))
+    expect(onUpdate).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledTimes(1)
   })
 
   it('does not subscribe after being stopped before the client loads', async () => {

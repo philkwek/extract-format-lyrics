@@ -143,7 +143,8 @@ export default function LyricsViewerPage() {
         return
       }
 
-      const cached = await getCachedSharedLyrics(shortId)
+      // Without storage (private mode, full disk) the lyrics still load from the server.
+      const cached = await getCachedSharedLyrics(shortId).catch(() => null)
       if (cached && !isCancelled) {
         const cachedResult: GetSharedLyricsResult = {
           id: cached.id,
@@ -226,6 +227,10 @@ export default function LyricsViewerPage() {
         if (rev === lastSeenRevRef.current) return
         lastSeenRevRef.current = rev
         void refreshLyrics(false)
+      },
+      // Updates may be missed while the listener is down, so refetch on the next revision.
+      onError: () => {
+        hasSeenRevRef.current = true
       },
     })
   }, [shortId, refreshLyrics])

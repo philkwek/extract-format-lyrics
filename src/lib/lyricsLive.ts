@@ -32,11 +32,15 @@ export function subscribeSharedLyrics(
         doc(db as never, 'sharedLyrics', publicationId),
         (snap) => {
           if (stopped) return
+          // An empty cached snapshot means Firestore is unreachable, not that the link is gone.
+          if (!snap.exists() && snap.metadata.fromCache) {
+            handlers.onError?.(new Error('Lyrics listener is offline'))
+            return
+          }
           const data = snap.exists() ? snap.data() : undefined
           handlers.onUpdate({
             rev: typeof data?.rev === 'string' ? data.rev : null,
-            currentEntryId:
-              typeof data?.currentEntryId === 'string' ? data.currentEntryId : null,
+            currentEntryId: typeof data?.currentEntryId === 'string' ? data.currentEntryId : null,
           })
         },
         (error) => {

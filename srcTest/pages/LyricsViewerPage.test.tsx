@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vite
 import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import LyricsViewerPage from '../../src/pages/LyricsViewerPage'
+import * as recentLyricsStore from '../../src/lib/recentLyricsStore'
 import * as api from '../../src/lib/api'
 import type { GetSharedLyricsResult } from '../../src/lib/api'
 import { subscribeSharedLyrics } from '../../src/lib/lyricsLive'
@@ -109,6 +110,20 @@ async function triggerLyricsUpdate(rev = 'rev-2') {
 describe('LyricsViewerPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('loads from the server when this browser cannot store anything', async () => {
+    vi.spyOn(recentLyricsStore, 'getCachedSharedLyrics').mockRejectedValue(new Error('no storage'))
+    vi.mocked(api.getSharedLyricsApi).mockResolvedValue(mockLyricsData)
+    render(
+      <MemoryRouter initialEntries={['/lyrics/pub-123']}>
+        <Routes>
+          <Route path="/lyrics/:shortId" element={<LyricsViewerPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect((await screen.findAllByText('Way Maker')).length).toBeGreaterThan(0)
+    vi.mocked(recentLyricsStore.getCachedSharedLyrics).mockRestore()
   })
 
   it('renders loading state initially', () => {
