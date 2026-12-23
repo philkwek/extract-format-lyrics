@@ -24,15 +24,16 @@ export function noteToIndex(note: string): number | null {
 }
 
 // Quality: sequence of known chord-modifier tokens (e.g. m, maj7, sus4, add9, b5, #9, 13, 6/9, (b9), dim, aug, alt, Δ, +, °, ø, -).
-const QUALITY = /^(?:maj|ma|min|mi|dim|aug|sus|add|alt|no|m|M|[+\-°øΔ]|6\/9|\d+|[#b]\d+|\([^)]*\))*$/
+const QUALITY = /^(?:maj|Maj|MAJ|ma|min|Min|mi|dim|Dim|aug|Aug|sus|Sus|add|Add|alt|no|m|M|[+\-°øΔ]|6\/9|\d+|[#b]\d+|\([^)]*\))*$/
 
-const CHORD = /^([A-G][#b♯♭]?)((?:6\/9|[^/\s])*)(?:\/([A-G][#b♯♭]?))?$/
+const CHORD = /^([A-G][#b♯♭]?)((?:6\/9|[^/\s])*)(?:\/([A-Ga-g][#b♯♭]?))?$/
 
 /** Parses a chord symbol such as "F#m7b5/C". Returns null if the token is not a chord. */
 export function parseChord(token: string): ParsedChord | null {
   const m = CHORD.exec(token)
   if (!m) return null
-  const [, rootName, quality, bassName] = m
+  const [, rootName, quality, bassText] = m
+  const bassName = bassText && bassText[0].toUpperCase() + bassText.slice(1)
   if (!QUALITY.test(quality)) return null
   const root = noteToIndex(rootName)
   if (root === null) return null
@@ -51,25 +52,40 @@ export function isChord(token: string): boolean {
 const blank = (text: string) => ' '.repeat(text.length)
 
 /**
- * Blanks out what charts write around chords: bar lines, stars, brackets around optional chords
- * and cues such as "(To Chorus)". Same length, so every chord keeps its position.
+ * Blanks out what charts write around chords: bar lines, dashes, commas, strums, brackets around
+ * chords and cues such as "(To Chorus)". Same length, so every chord keeps its position.
  */
 export function chordText(line: string): string {
   return line
-    .replace(/[|:]/g, ' ')
+    .replace(/[|:¦∣│–—→]|->/g, blank)
+    // "Bm7-G" is two chords, but "A-" and "A-7" are minor.
+    .replace(/-(?=[A-G])/g, ' ')
+    // The comma in "C7(b9,#11)" belongs to the chord.
+    .replace(/,(?![^()]*\))/g, ' ')
+    // Only brackets that hold nothing but chords, so "[G]words" stays a lyric.
+    .replace(
+      /[[{<]([^[\]{}<>]*)[\]}>](?![^\s[{<])/g,
+      (group, inner: string, at: number, whole: string) =>
+        /^[\s\]}>]?$/.test(whole.charAt(at - 1)) && inner.trim().split(/\s+/).every(isChord)
+          ? ` ${inner} `
+          : group,
+    )
     .replace(/(^|\s)\(([^()]*)\)(?=\s|$)/g, (group, before: string, inner: string) =>
       inner.trim() && inner.trim().split(/\s+/).every(isChord)
         ? `${before} ${inner} `
         : blank(group),
     )
-    .replace(/\*+(?=\s|$)/g, blank)
+    .replace(/(N\.C)?[*~./]+(?=\s|$)/gi, (end, noChord?: string) => (noChord ? end : blank(end)))
 }
+
+/** Repeats, "no chord", bar repeats and strums: part of a chord line, but not chords. */
+const NEUTRAL = /^(?:[-.x\d/%>]+|N\.?C\.?)$/i
 
 /** True if the line consists solely of chord tokens (ignoring bars / separators). */
 export function isChordLine(line: string): boolean {
   const tokens = chordText(line)
     .split(/\s+/)
-    .filter((t) => t && !/^[-.x\d/]+$/i.test(t))
+    .filter((t) => t && !NEUTRAL.test(t))
   if (tokens.length === 0) return false
   const chordCount = tokens.filter(isChord).length
   return chordCount / tokens.length >= 0.6

@@ -71,10 +71,8 @@ export const ultimateGuitarAdapter: SiteAdapter = {
 
     const isSimplifyAvailable = Boolean(pageData.tab_view?.is_simplify_available)
 
-    // Strip [ch]...[/ch] and [tab]...[/tab] BBCode markers, preserving the text inside
-    const cleanedContent = wikiContent
-      .replace(/\[\/?ch\]/g, '')
-      .replace(/\[\/?tab\]/g, '')
+    // Strip [tab] markers. The normalizer reads the [ch] ones.
+    const cleanedContent = wikiContent.replace(/\[\/?tab\]/g, '')
 
     return {
       title: songName,

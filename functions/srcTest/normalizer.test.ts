@@ -129,8 +129,71 @@ I've been set free
   })
 
   it('adds no marks to a plain chord line', () => {
-    expect(normalizeSongText('[Intro]\nG  C (To Chorus)')[0].lines).toEqual([
+    expect(normalizeSongText('[Intro]\nG  C')[0].lines).toEqual([
       { kind: 'chords-only', chords: ['G', 'C'] },
+    ])
+  })
+
+  it('keeps cues and repeats on a chord line', () => {
+    expect(normalizeSongText('[Intro]\nNC G  C (To Chorus) x4')[0].lines).toEqual([
+      { kind: 'chords-only', chords: ['G', 'C'], marks: ['NC ', '  ', ' (To Chorus) x4'] },
+    ])
+  })
+
+  it('keeps cues and repeats above a lyric', () => {
+    expect(normalizeSongText('[Verse]\nN.C.  | G   D  x2\nsmall lamp glowing')[0].lines).toEqual([
+      {
+        kind: 'lyric',
+        text: 'small lamp glowing',
+        chords: [
+          { pos: 0, chord: 'N.C.' },
+          { pos: 8, chord: 'G' },
+          { pos: 12, chord: 'D' },
+          { pos: 15, chord: 'x2' },
+        ],
+      },
+    ])
+  })
+
+  it('reads a line of bracketed chords as chords, not as a header', () => {
+    expect(normalizeSongText('[Intro]\n[Bm7] [G] [D]')).toEqual([
+      {
+        type: 'Intro',
+        label: 'Intro',
+        lines: [{ kind: 'chords-only', chords: ['Bm7', 'G', 'D'], marks: ['[', '] [', '] [', ']'] }],
+      },
+    ])
+  })
+
+  it('uses chord tags for chords it cannot read by itself', () => {
+    expect(
+      normalizeSongText('[Intro] |[ch]bm7[/ch]!|[ch]G[/ch]|\n[ch]g[/ch]   [ch]d[/ch]\nsmall lamp'),
+    ).toMatchObject([
+      {
+        label: 'Intro',
+        lines: [
+          { chords: ['bm7', 'G'], marks: ['|', '!|', '|'] },
+          {
+            text: 'small lamp',
+            chords: [
+              { pos: 0, chord: 'g' },
+              { pos: 4, chord: 'd' },
+            ],
+          },
+        ],
+      },
+    ])
+  })
+
+  it('removes chord tags without splitting chords or labels', () => {
+    expect(
+      normalizeSongText('[Chorus [ch]A[/ch]]\n[ch]G[/ch]/[ch]B[/ch]  [ch]D[/ch]  [ch]C'),
+    ).toEqual([
+      {
+        type: 'Chorus',
+        label: 'Chorus A',
+        lines: [{ kind: 'chords-only', chords: ['G/B', 'D', 'C'] }],
+      },
     ])
   })
 

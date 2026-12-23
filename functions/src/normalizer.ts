@@ -49,7 +49,7 @@ export function detectSectionHeader(line: string): SectionHeader | null {
   // Catch other bracketed headers: e.g. [Hook], [Refrain], [Solo]
   if (isBracketed || (hasColon && trimmed.split(/\s+/).length <= 4)) {
     const clean = cleanLabel(trimmed)
-    if (clean && !isChord(clean)) {
+    if (clean && !isChord(clean) && !isChordLine(clean)) {
       return { type: 'Other', label: clean }
     }
   }
@@ -83,9 +83,67 @@ export function extractChordsWithPositions(chordLine: string): ChordPlacement[] 
     .map((match) => ({ pos: match.index, chord: match[0] }))
 }
 
-/** The text around the chords, kept only when bar lines or strums give the timing. */
-function timingMarks(line: string, placements: ChordPlacement[]): string[] | undefined {
-  if (!/\||(^|\s)\/+(?=\s|$)/.test(line)) return undefined
+interface ChartLine {
+  text: string
+  /** `text` with "C" in place of each tagged chord the parser can't read by itself. */
+  readable: string
+  /** The chords behind those stand-ins. */
+  tagged: ChordPlacement[]
+}
+
+/** Reads the [ch] tags some sites put around chords. They only add chords the parser misses. */
+function readChordTags(raw: string): ChartLine {
+  let text = ''
+  const tags: ChordPlacement[] = []
+  for (const [i, piece] of raw.split(/\[ch\](.*?)\[\/ch\]/).entries()) {
+    const part = piece.replace(/\[\/?ch\]/g, '')
+    if (i % 2 && part.trim()) tags.push({ pos: text.length, chord: part })
+    text += part
+  }
+
+  const found = extractChordsWithPositions(text)
+  const tagged = tags.filter(
+    ({ pos, chord }) =>
+      !found.some((f) => f.pos < pos + chord.length && pos < f.pos + f.chord.length),
+  )
+  let readable = text
+  for (const { pos, chord } of tagged) {
+    // Punctuation stuck to the chord goes too.
+    const before = /[^\s\w()[\]{}<>|]*$/.exec(readable.slice(0, pos))![0].length
+    const after = /^[^\s\w()[\]{}<>|]*/.exec(readable.slice(pos + chord.length))![0].length
+    readable =
+      readable.slice(0, pos - before) +
+      ' '.repeat(before) +
+      'C'.padEnd(chord.length + after) +
+      readable.slice(pos + chord.length + after)
+  }
+  return { text, readable, tagged }
+}
+
+function readHeader({ text, readable }: ChartLine): SectionHeader | null {
+  const header = detectSectionHeader(readable)
+  return header?.chords ? header : header && detectSectionHeader(text)
+}
+
+function readChords({ readable, tagged }: ChartLine): ChordPlacement[] {
+  return extractChordsWithPositions(readable).map(
+    (placement) => tagged.find(({ pos }) => pos === placement.pos) ?? placement,
+  )
+}
+
+/** Words and repeats written among chords that sit above a lyric, such as "x2" or "N.C.". */
+function extractCues(line: string, placements: ChordPlacement[]): ChordPlacement[] {
+  let rest = line.replace(/[|:¦∣│]/g, ' ')
+  for (const { pos, chord } of placements) {
+    rest = rest.slice(0, pos) + ' '.repeat(chord.length) + rest.slice(pos + chord.length)
+  }
+  return [...rest.matchAll(/\S+(?: \S+)*/g)]
+    .filter((match) => /[a-z\d]/i.test(match[0]))
+    .map((match) => ({ pos: match.index, chord: match[0] }))
+}
+
+/** The text around the chords, kept when there is more than space between them. */
+function chordMarks(line: string, placements: ChordPlacement[]): string[] | undefined {
   const marks: string[] = []
   let end = 0
   for (const { pos, chord } of placements) {
@@ -94,7 +152,7 @@ function timingMarks(line: string, placements: ChordPlacement[]): string[] | und
   }
   marks.push(line.slice(end).trimEnd())
   marks[0] = marks[0].trimStart()
-  return marks
+  return marks.some((mark) => mark.trim()) ? marks : undefined
 }
 
 /**
@@ -102,6 +160,7 @@ function timingMarks(line: string, placements: ChordPlacement[]): string[] | und
  */
 export function normalizeSongText(rawText: string): Section[] {
   const rawLines = rawText.replace(/\r\n/g, '\n').split('\n').slice(0, 500) // cap at 500 lines
+  const chartLines = rawLines.map(readChordTags)
 
   const sections: Section[] = []
   let currentSection: Section = {
@@ -111,9 +170,10 @@ export function normalizeSongText(rawText: string): Section[] {
   }
 
   let i = 0
-  while (i < rawLines.length) {
-    const line = rawLines[i]
-    const header = detectSectionHeader(line)
+  while (i < chartLines.length) {
+    const chartLine = chartLines[i]
+    const line = chartLine.text
+    const header = readHeader(chartLine)
 
     if (header) {
       if (currentSection.lines.length > 0 || currentSection.label) {
@@ -125,8 +185,14 @@ export function normalizeSongText(rawText: string): Section[] {
         lines: [],
       }
       // Read the chords next, as a line of their own.
-      if (header.chords) rawLines[i] = header.chords
-      else i++
+      if (header.chords) {
+        const start = header.chords.search(/\S/)
+        chartLines[i] = {
+          ...chartLine,
+          text: ' '.repeat(start) + line.slice(start),
+          readable: header.chords,
+        }
+      } else i++
       continue
     }
 
@@ -138,18 +204,22 @@ export function normalizeSongText(rawText: string): Section[] {
     }
 
     // Check for chord line
-    if (isChordLine(line)) {
-      const nextLine = i + 1 < rawLines.length ? rawLines[i + 1] : ''
-      const nextHeader = detectSectionHeader(nextLine)
+    if (isChordLine(chartLine.readable)) {
+      const next = chartLines[i + 1] ?? readChordTags('')
+      const nextLine = next.text
+      const nextHeader = readHeader(next)
+      const placements = readChords(chartLine)
 
       // If next line is lyrics (not empty, not chord line, not header, not tab)
       if (
         nextLine.trim() &&
-        !isChordLine(nextLine) &&
+        !isChordLine(next.readable) &&
         !nextHeader &&
         !isTabLine(nextLine)
       ) {
-        const chords = extractChordsWithPositions(line)
+        const chords = [...placements, ...extractCues(line, placements)].sort(
+          (a, b) => a.pos - b.pos,
+        )
         currentSection.lines.push({
           kind: 'lyric',
           text: nextLine,
@@ -159,11 +229,10 @@ export function normalizeSongText(rawText: string): Section[] {
         continue
       } else {
         // Chords only
-        const placements = extractChordsWithPositions(line)
         const chordTokens = placements.map(({ chord }) => chord)
 
         if (chordTokens.length > 0) {
-          const marks = timingMarks(line, placements)
+          const marks = chordMarks(line, placements)
           currentSection.lines.push({
             kind: 'chords-only',
             chords: chordTokens,

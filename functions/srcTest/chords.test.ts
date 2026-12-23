@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   chordLineText,
+  chordText,
   isChord,
   isChordLine,
   noteToIndex,
@@ -51,6 +52,29 @@ describe('isChordLine', () => {
   it('detects chord-only lines', () => {
     expect(isChordLine('G   D   Em  C')).toBe(true)
     expect(isChordLine('| Am | F | C | G |')).toBe(true)
+  })
+
+  it('reads chords between any common separators', () => {
+    for (const line of [
+      'Bm7-G-D-A',
+      'Bm7 – G → D',
+      'Bm7, G, C7(b9,#11)',
+      '|Bm7///|G///|',
+      '[Bm7][G] {D} <A>',
+      '¦Bm7¦G¦',
+      'G~ D. A*',
+      'GMaj7 DMAJ7 D/f#',
+    ]) {
+      expect(isChordLine(line), line).toBe(true)
+    }
+  })
+
+  it('keeps minor dashes with their chord', () => {
+    expect(chordText('A- D-7 A-G').trim().split(/\s+/)).toEqual(['A-', 'D-7', 'A', 'G'])
+  })
+
+  it('leaves chords inside lyrics alone', () => {
+    expect(isChordLine('[G]Oh [C]my')).toBe(false)
   })
 
   it('rejects lyric lines', () => {

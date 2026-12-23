@@ -26,11 +26,11 @@ describe('ultimateGuitarAdapter', () => {
     expect(rawSong.artist).toBe('Leonard Cohen')
     expect(rawSong.originalKey).toBe('C')
     expect(rawSong.content).toContain('[Verse 1]')
-    expect(rawSong.content).not.toContain('[ch]')
 
     const sections = normalizeSongText(rawSong.content)
     expect(sections.length).toBe(2)
     expect(sections[0].type).toBe('Verse')
     expect(sections[1].type).toBe('Chorus')
+    expect(JSON.stringify(sections)).not.toContain('[ch]')
   })
 })
