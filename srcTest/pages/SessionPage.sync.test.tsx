@@ -126,6 +126,7 @@ vi.mock('../../src/lib/setLinkSync', () => ({
 }))
 
 vi.mock('../../src/lib/liveShareSync', () => ({
+  ensureLiveShareFresh: vi.fn(async () => undefined),
   getLiveShare: vi.fn(async () => null),
   subscribeLiveShare: vi.fn(() => () => {}),
   subscribeLiveShareStatus: vi.fn(() => () => {}),

@@ -32,6 +32,7 @@ import {
   type SessionSongItem,
 } from '../lib/sessionStore'
 import { songCache } from '../lib/songCache'
+import { ensureLiveShareFresh } from '../lib/liveShareSync'
 import { ensureSetLinkFresh } from '../lib/setLinkSync'
 import { isSetLinkId } from '../lib/setLinkIdentity'
 import { diffLinkSnapshot, savePreviewAsNew, type SetLinkPreview } from '../lib/setLinkImport'
@@ -437,6 +438,7 @@ export default function SessionPage() {
         navigate(sessionPath(s), { replace: true, state: location.state })
       }
       void ensureSetLinkFresh(s)
+      void ensureLiveShareFresh(s)
       await loadSessionSongs(s)
     })
     return () => {

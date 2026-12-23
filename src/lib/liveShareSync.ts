@@ -223,10 +223,45 @@ export function subscribeLiveShare(sessionId: string, cb: () => void): () => voi
 
 const liveIdentity = createLiveIdentityAccess()
 
+async function stopOnServer(record: LiveIdentityRecord): Promise<void> {
+  try {
+    await deleteLiveSetApi(record.publicId, record.secret)
+  } catch (error) {
+    // A 4xx (other than rate limits) means the server will never accept it; don't trap the host.
+    const status = error instanceof ShareApiError ? (error.status ?? 0) : 0
+    if (status < 400 || status >= 500 || status === 429) throw error
+  }
+}
+
+// shortcut: kept in memory, so a set deleted offline just before closing the app stays shared
+// until its link expires. Store these if that ever matters.
+const deletedShares = new Map<string, LiveIdentityRecord>()
+
+async function endDeletedShares(): Promise<void> {
+  for (const [sessionId, record] of [...deletedShares]) {
+    try {
+      await stopOnServer(record)
+      deletedShares.delete(sessionId)
+    } catch {
+      // Tried again when the connection returns.
+    }
+  }
+}
+
+/** The set is gone, so nobody could stop its share later. */
+async function removeDeletedShare(sessionId: string): Promise<void> {
+  const record = await liveIdentity.get(sessionId)
+  if (!record) return
+  await liveIdentity.remove(sessionId)
+  if (record.paused) return
+  deletedShares.set(sessionId, record)
+  await endDeletedShares()
+}
+
 function createDefaultSync(): SetLinkSync {
   return createLiveShareSync({
     store: sessionStore,
-    identity: liveIdentity,
+    identity: { ...liveIdentity, remove: removeDeletedShare },
     api: {
       putSong: putLiveSetSongApi,
       putManifest: putLiveSetManifestApi,
@@ -271,7 +306,19 @@ export function startLiveShareSync(): () => void {
 
 /** Retries pending live-share updates now, e.g. when the connection returns. */
 export async function flushLiveShareSync(): Promise<void> {
+  await endDeletedShares()
   await defaultSync?.flush()
+}
+
+/** Sends changes a closed app never sent and keeps the link from expiring. Never throws. */
+export async function ensureLiveShareFresh(session: Session): Promise<void> {
+  try {
+    if (!(await getLiveShare(session.id))) return
+    defaultSync ??= createDefaultSync()
+    await defaultSync.ensureFresh(session)
+  } catch {
+    // The next change or open tries again.
+  }
 }
 
 const liveUrl = (publicId: string) => `${window.location.origin}/live/${publicId}`
@@ -301,7 +348,8 @@ export async function startLiveShare(
     if (existing) {
       if (existing.paused) {
         await resumeLiveSetApi(existing.publicId, existing.secret)
-        await liveIdentity.update(sessionId, { paused: false })
+        // Resuming empties the share on the server, so the next publish must not be skipped.
+        await liveIdentity.update(sessionId, { paused: false, lastPublishedHash: undefined })
       }
       return existing
     }
@@ -341,13 +389,7 @@ export async function startLiveShare(
 export async function stopLiveShare(sessionId: string): Promise<void> {
   const record = await liveIdentity.get(sessionId)
   if (!record) return
-  try {
-    await deleteLiveSetApi(record.publicId, record.secret)
-  } catch (error) {
-    // A 4xx (other than rate limits) means the server will never accept it; don't trap the host.
-    const status = error instanceof ShareApiError ? (error.status ?? 0) : 0
-    if (status < 400 || status >= 500 || status === 429) throw error
-  }
+  await stopOnServer(record)
   await liveIdentity.update(sessionId, { paused: true })
   statuses.delete(sessionId)
   liveListeners.get(sessionId)?.forEach((cb) => cb())

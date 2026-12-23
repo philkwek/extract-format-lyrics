@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildLivePayload,
   createLiveShareSync,
+  ensureLiveShareFresh,
   getLiveShare,
   hashLiveSongContent,
   LIVE_SHARE_MAX_SONGS,
   startLiveShare,
+  startLiveShareSync,
   stopLiveShare,
   subscribeLiveShareStatus,
   type LiveIdentityRecord,
@@ -24,6 +26,7 @@ import {
   resetSetLinkIdentityStore,
   setSetLinkIdentityStoreForTesting,
 } from '../../src/lib/setLinkIdentity'
+import { SET_LINK_MIN_SPACING_MS } from '../../src/lib/setLinkSync'
 import { sessionStore, type Session } from '../../src/lib/sessionStore'
 import type { Song } from '../../src/types/song'
 
@@ -399,10 +402,45 @@ describe('startLiveShare', () => {
     expect(resumed.secret).toBe(created.secret)
     expect(resumed.paused).toBe(false)
     expect(resumeLiveSetApi).toHaveBeenCalledWith(created.publicId, created.secret)
+    // Resuming empties the share on the server, so the same songs have to be sent again.
+    await vi.advanceTimersByTimeAsync(SET_LINK_MIN_SPACING_MS)
+    await vi.waitFor(() => expect(putLiveSetManifestApi).toHaveBeenCalled())
     for (const [id, secret] of vi.mocked(putLiveSetManifestApi).mock.calls) {
       expect(id).toBe(created.publicId)
       expect(secret).toBe(created.secret)
     }
+  })
+
+  it('sends a change that a closed app never published when the set opens', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://example.test' } })
+    const session = sessionFor('reopened')
+    vi.spyOn(sessionStore, 'getSession').mockResolvedValue(session)
+    await startLiveShare('reopened')
+    vi.mocked(putLiveSetManifestApi).mockClear()
+    vi.setSystemTime(Date.now() + SET_LINK_MIN_SPACING_MS)
+
+    session.name = 'Renamed'
+    await ensureLiveShareFresh(session)
+
+    expect(putLiveSetManifestApi).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops the share on the server when its set is deleted', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://example.test' } })
+    let emit: Parameters<typeof sessionStore.subscribe>[0] = () => {}
+    vi.spyOn(sessionStore, 'subscribe').mockImplementation((listener) => {
+      emit = listener
+      return () => {}
+    })
+    memory.set('live:gone', { sessionId: 'gone', publicId: 'p'.repeat(22), secret: 'k' })
+    const stop = startLiveShareSync()
+
+    emit({ type: 'deleted', sessionId: 'gone' })
+    await vi.advanceTimersByTimeAsync(10)
+
+    expect(deleteLiveSetApi).toHaveBeenCalledWith('p'.repeat(22), 'k')
+    expect(memory.has('live:gone')).toBe(false)
+    stop()
   })
 
   it('treats an expired share as not live and starts it again on the same id', async () => {
