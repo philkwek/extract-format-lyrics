@@ -9,11 +9,19 @@ import type { SharedLyricsPayload } from '../../src/types/song'
 
 const feed = vi.hoisted(() => ({
   current: { status: 'loading', lyrics: null, currentEntryId: null } as PresenterFeedState,
+  refresh: () => {},
 }))
 
-vi.mock('../../src/lib/usePresenterFeed', () => ({
-  usePresenterFeed: () => feed.current,
-}))
+vi.mock('../../src/lib/usePresenterFeed', async () => {
+  const { useReducer } = await import('react')
+  return {
+    usePresenterFeed: () => {
+      const [, refresh] = useReducer((n: number) => n + 1, 0)
+      feed.refresh = refresh
+      return feed.current
+    },
+  }
+})
 
 vi.mock('../../src/lib/analytics', async () => ({
   ...(await vi.importActual('../../src/lib/analytics')),
@@ -137,6 +145,19 @@ describe('PresenterPage', () => {
 
     expect(screen.getByText('First Song')).toBeTruthy()
     expect(screen.getByText('Verse 1')).toBeTruthy()
+  })
+
+  it('stays on the last song when the host opens one that has not arrived yet', () => {
+    vi.useFakeTimers()
+    localStorage.setItem('presenter.mode', 'auto')
+    feed.current = live('entry-2')
+    renderPage()
+    feed.current = live('entry-new')
+    act(() => feed.refresh())
+    act(() => vi.advanceTimersByTime(2000)) // past the song fade
+
+    expect(screen.getByText('Second Song')).toBeTruthy()
+    expect(screen.queryByText('First Song')).toBeNull()
   })
 
   it('keeps lyrics and says the connection was lost', () => {

@@ -146,6 +146,24 @@ describe('createPresenterFeed', () => {
     feed.stop()
   })
 
+  it('retries when the refetch for a new revision fails', async () => {
+    const feed = setup((getLyrics) => {
+      getLyrics
+        .mockResolvedValueOnce(response('one'))
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce(response('two'))
+    })
+    await settle()
+    feed.update({ rev: 'rev-1', currentEntryId: null })
+    feed.update({ rev: 'rev-2', currentEntryId: null })
+    await settle()
+    expect(feed.last()).toMatchObject({ status: 'lost', lyrics: payload('one') })
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(feed.last()).toMatchObject({ status: 'live', lyrics: payload('two') })
+    feed.stop()
+  })
+
   it('changes only the current song when the revision stays the same', async () => {
     const feed = setup()
     await settle()

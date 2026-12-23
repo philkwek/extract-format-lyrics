@@ -33,8 +33,8 @@ type FetchSource = 'initial' | 'retry' | 'rev' | 'online' | 'poll'
 
 type TimerHandle = ReturnType<typeof setTimeout> | number
 
-/** A network error on the very first load retries ten seconds later. */
-const FIRST_LOAD_RETRY_MS = 10_000
+/** A failed load retries ten seconds later. */
+const LOAD_RETRY_MS = 10_000
 /** A listener that is down (or absent) falls back to polling the API. */
 const POLL_MS = 30_000
 
@@ -84,7 +84,7 @@ export function createPresenterFeed(
     retryTimer = deps.setTimeout(() => {
       retryTimer = undefined
       void load('retry')
-    }, FIRST_LOAD_RETRY_MS)
+    }, LOAD_RETRY_MS)
   }
 
   async function load(source: FetchSource): Promise<void> {
@@ -118,7 +118,7 @@ export function createPresenterFeed(
         return
       }
       emit({ status: 'lost' })
-      if (source === 'initial' || source === 'retry') scheduleRetry()
+      if (source !== 'poll') scheduleRetry()
     }
   }
 
@@ -135,6 +135,7 @@ export function createPresenterFeed(
       loaded = false
       knownRev = null
       fetchSeq += 1
+      clearRetry()
       emit({ status: 'stopped', lyrics: null, currentEntryId: summary.currentEntryId })
       return
     }

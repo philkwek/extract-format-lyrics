@@ -110,7 +110,12 @@ function PresenterAutoView({
 
   const stopped = feed.status === 'stopped'
   const songs = feed.lyrics?.songs ?? []
-  const currentSong = songs.find((song) => song.entryId === feed.currentEntryId) ?? songs[0] ?? null
+  const hostSong = songs.find((song) => song.entryId === feed.currentEntryId)
+  // The host can open a new song before its lyrics arrive, so stay on the last one until then.
+  const [lastEntryId, setLastEntryId] = useState<string | null>(null)
+  if (hostSong && hostSong.entryId !== lastEntryId) setLastEntryId(hostSong.entryId)
+  const currentSong =
+    hostSong ?? songs.find((song) => song.entryId === lastEntryId) ?? songs[0] ?? null
 
   return (
     <div className="h-screen w-screen overflow-hidden">

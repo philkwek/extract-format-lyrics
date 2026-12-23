@@ -54,7 +54,7 @@ function SectionBlock({ section }: { section: SharedLyricsSection }) {
       {section.label && <div className="font-bold">{section.label}</div>}
       {section.lines.map((line, lineIndex) => (
         <div key={lineIndex} className="font-medium">
-          {line}
+          {line || '\u00a0'}
         </div>
       ))}
     </section>
@@ -201,7 +201,7 @@ export default function PresenterCanvas({
                           {section.lines.map((line, lineIndex) => (
                             <div key={lineIndex} className="font-medium">
                               {line.kind === 'lyric'
-                                ? line.text
+                                ? line.text || '\u00a0'
                                 : line.kind === 'tab'
                                   ? line.raw
                                   : line.chords.join('   ')}
