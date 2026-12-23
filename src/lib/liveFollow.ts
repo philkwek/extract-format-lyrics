@@ -60,6 +60,11 @@ export async function applyLiveSet(
   return { name: manifest.name, songs }
 }
 
+/** A host can't publish an empty set, so this is a restarted share whose songs are still coming. */
+function isRestarting(manifest: LiveSetManifest): boolean {
+  return manifest.status === 'live' && manifest.entries.length === 0
+}
+
 /** Replaces the set's songs and name with the host's version, keeping its id and public id. */
 export async function refreshFromLiveSet(
   session: Session,
@@ -70,6 +75,7 @@ export async function refreshFromLiveSet(
   session.name = name
   session.songs = songs
   session.liveRev = response.manifest.rev
+  delete session.liveEnded
   const { payload } = await buildLivePayload(session, deps.getSong)
   session.lastHostHash = payload ? await hashLivePayload(payload) : undefined
   await deps.sessions.updateSession(session)
@@ -87,7 +93,7 @@ export async function openLiveShare(
     try {
       const response = await deps.fetchLive(liveId)
       if (response.manifest.status === 'stopped') return { kind: 'reused', session: existing }
-      if (response.manifest.rev > (existing.liveRev ?? 0)) {
+      if (!isRestarting(response.manifest) && response.manifest.rev > (existing.liveRev ?? 0)) {
         await refreshFromLiveSet(existing, response, deps)
       }
     } catch {
@@ -105,6 +111,7 @@ export async function openLiveShare(
     throw err
   }
   if (response.manifest.status === 'stopped') return { kind: 'stopped' }
+  if (isRestarting(response.manifest)) throw new Error('The live set has no songs yet')
 
   const { name, songs } = await applyLiveSet(response, deps)
   const session = await deps.sessions.createSession(songs, name, {
@@ -280,7 +287,7 @@ export function followLiveSet(
   function receive(manifest: LiveSetManifest) {
     if (stopped) return
     if (manifest.status === 'stopped') return setStatus('stopped')
-    if (manifest.rev <= 0 || manifest.rev <= applied) return
+    if (manifest.rev <= 0 || manifest.rev <= applied || isRestarting(manifest)) return
     if (handlers.shouldDefer?.()) {
       if (!held || manifest.rev > held.rev) held = manifest
       return

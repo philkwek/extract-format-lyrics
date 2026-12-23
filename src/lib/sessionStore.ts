@@ -350,7 +350,9 @@ export class SessionStore {
       session.publicId ??= existing.publicId
       session.importedFromLinkId ??= existing.importedFromLinkId
       session.liveSourceId ??= existing.liveSourceId
-      session.liveEnded ??= existing.liveEnded
+      if ((session.liveRev ?? 0) <= (existing.liveRev ?? 0)) {
+        session.liveEnded ??= existing.liveEnded
+      }
       session.linkSnapshot ??= existing.linkSnapshot
       session.accountUid ??= existing.accountUid
       // A stale copy must not roll the last-opened time back.

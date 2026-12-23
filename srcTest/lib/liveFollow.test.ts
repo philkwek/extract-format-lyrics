@@ -174,6 +174,19 @@ describe('openLiveShare', () => {
     expect(stored?.songs).toEqual(songs)
   })
 
+  it('follows again when the host restarts a share that had ended', async () => {
+    const t = setup(() => liveResponse())
+    const { session } = (await openLiveShare(LIVE, { deps: t.deps })) as { session: Session }
+    await t.store.updateSession({ ...session, liveEnded: 'stopped' })
+
+    t.fetchLive.mockResolvedValue(await liveResponse({ rev: 5 }))
+    await openLiveShare(LIVE, { deps: t.deps })
+
+    const saved = await t.store.getSession(session.id)
+    expect(saved?.liveRev).toBe(5)
+    expect(saved?.liveEnded).toBeUndefined()
+  })
+
   it('opens a reused set offline', async () => {
     const t = setup(() => liveResponse())
     await openLiveShare(LIVE, { deps: t.deps })
@@ -452,6 +465,19 @@ describe('followLiveSet', () => {
     await settle()
     expect((await f.store.getSession(f.session.id))?.liveEnded).toBe('stopped')
     f.controller.stop()
+  })
+
+  it('keeps the songs while a restarted share has none yet', async () => {
+    const f = await follow()
+    const manifest = await f.manifestAt(4)
+    f.emit({ ...manifest, entries: [] })
+    await settle()
+    expect(f.updates).toEqual([])
+    expect((await f.store.getSession(f.session.id))?.songs).toHaveLength(2)
+
+    f.emit(await f.manifestAt(5))
+    await settle()
+    expect(f.updates).toEqual([5])
   })
 
   it('ignores the rev 0 placeholder', async () => {
