@@ -22,7 +22,9 @@ export default function SongHeader({ song }: SongHeaderProps) {
               <span aria-hidden="true">•</span>
               <span>
                 Original key{' '}
-                <strong className="font-semibold text-[var(--ui-text)]">{song.originalKey}</strong>
+                <strong className="ml-1 font-semibold text-[var(--ui-text)]">
+                  {song.originalKey}
+                </strong>
               </span>
             </>
           )}
