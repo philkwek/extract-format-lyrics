@@ -32,4 +32,14 @@ describe('worshipTogetherAdapter', () => {
     expect(sections[0].type).toBe('Intro')
     expect(sections[1].type).toBe('Verse')
   })
+
+  it('keeps neighbouring chords apart', () => {
+    const segment = (chord: string, lyric: string) =>
+      `<div class="chord-pro-segment"><div class="chord-pro-note">${chord}</div><div class="chord-pro-lyric">${lyric}</div></div>`
+    const html = `<h1>Demo</h1><div class="chord-pro-disp"><div class="chord-pro-line">${segment('G', '')}${segment('C', '')}${segment('Gsus4', 'a')}${segment('D', 'lone')}</div></div>`
+    const [section] = normalizeSongText(worshipTogetherAdapter.extract(html, '').content)
+    expect(section.lines[0]).toMatchObject({
+      chords: [{ chord: 'G' }, { chord: 'C' }, { chord: 'Gsus4' }, { chord: 'D' }],
+    })
+  })
 })

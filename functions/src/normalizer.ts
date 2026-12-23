@@ -1,5 +1,5 @@
 import type { Section, SectionType, Line, ChordPlacement } from './types.js'
-import { isChord, isChordLine } from './chords.js'
+import { chordText, isChord, isChordLine } from './chords.js'
 import { detectSongKeyFromSections } from './keyDetector.js'
 
 const SECTION_HEADER_PATTERNS: Array<{ regex: RegExp; type: SectionType }> = [
@@ -12,30 +12,61 @@ const SECTION_HEADER_PATTERNS: Array<{ regex: RegExp; type: SectionType }> = [
   { regex: /^\s*\[?(?:instrumental|interlude)(?:[\s:\]]|$)/i, type: 'Instrumental' },
 ]
 
-export function detectSectionHeader(line: string): { type: SectionType; label: string } | null {
+/** Words that name a section when a whole line is in round brackets; anything else is an echo. */
+const PAREN_HEADER = 
+  /^\((?:intro|verse|pre[- ]?chorus|chorus|bridge|outro|instrumental|interlude|hook|refrain|solo|tag|ending|coda|turnaround|vamp|break)\s*\d*\)$/i
+
+interface SectionHeader {
+  type: SectionType
+  label: string
+  /** Chords written on the header line itself, as in "[Intro] G D Em C". */
+  chords?: string
+}
+
+export function detectSectionHeader(line: string): SectionHeader | null {
   const trimmed = line.trim()
   if (!trimmed) return null
 
   // Check if it's formatted like a header: e.g. [Verse 1], Verse 1:, VERSE 1, (Bridge), Verse1, Chorus
-  const isBracketed = /^\[.+\]$/.test(trimmed) || /^\(.+\)$/.test(trimmed)
+  const isBracketed = /^\[.+\]$/.test(trimmed) || PAREN_HEADER.test(trimmed)
   const hasColon = /:$/.test(trimmed)
 
   for (const { regex, type } of SECTION_HEADER_PATTERNS) {
-    if (regex.test(trimmed)) {
-      const label = trimmed.replace(/^[[(]\s*|\s*[\]):]$/g, '').trim()
-      return { type, label: label || type }
+    const start = regex.exec(trimmed)?.[0]
+    if (start !== undefined) {
+      const rest = trimmed.slice(start.length)
+      const marked = /^\[|[\]:]$/.test(start)
+      // "Verse A" is a label, so one unmarked letter is not a chord.
+      if (isChordLine(rest) && (marked || extractChordsWithPositions(rest).length > 1)) {
+        return { type, label: cleanLabel(start) || type, chords: blankStart(line, rest) }
+      }
+      // "Bridge over the quiet water" is a lyric.
+      if (!marked && (rest.match(/[a-z]{2,}/gi) ?? []).length > 1 && !/^[([-]/.test(rest)) break
+      return { type, label: cleanLabel(trimmed) || type }
     }
   }
 
   // Catch other bracketed headers: e.g. [Hook], [Refrain], [Solo]
   if (isBracketed || (hasColon && trimmed.split(/\s+/).length <= 4)) {
-    const clean = trimmed.replace(/^[[(]\s*|\s*[\]):]$/g, '').trim()
+    const clean = cleanLabel(trimmed)
     if (clean && !isChord(clean)) {
       return { type: 'Other', label: clean }
     }
   }
 
   return null
+}
+
+function cleanLabel(header: string): string {
+  return header
+    .replace(/[[\]]|:$/g, '')
+    .replace(/^\((.*)\)$/, '$1')
+    .trim()
+}
+
+/** Keeps `rest` in its own column, so the chords stay above the right words of the next line. */
+function blankStart(line: string, rest: string): string {
+  return rest.padStart(line.trimEnd().length)
 }
 
 export function isTabLine(line: string): boolean {
@@ -47,22 +78,9 @@ export function isTabLine(line: string): boolean {
  * Extracts chord placements from a chord line using token regex with character positions.
  */
 export function extractChordsWithPositions(chordLine: string): ChordPlacement[] {
-  const chords: ChordPlacement[] = []
-  // Matches tokens that aren't whitespace or bar lines
-  const regex = /\S+/g
-  let match: RegExpExecArray | null
-
-  while ((match = regex.exec(chordLine)) !== null) {
-    const token = match[0].replace(/[|:]/g, '') // strip bar markers
-    if (token && isChord(token)) {
-      chords.push({
-        pos: match.index,
-        chord: token,
-      })
-    }
-  }
-
-  return chords
+  return [...chordText(chordLine).matchAll(/\S+/g)]
+    .filter((match) => isChord(match[0]))
+    .map((match) => ({ pos: match.index, chord: match[0] }))
 }
 
 /**
@@ -92,7 +110,9 @@ export function normalizeSongText(rawText: string): Section[] {
         label: header.label,
         lines: [],
       }
-      i++
+      // Read the chords next, as a line of their own.
+      if (header.chords) rawLines[i] = header.chords
+      else i++
       continue
     }
 
@@ -125,10 +145,7 @@ export function normalizeSongText(rawText: string): Section[] {
         continue
       } else {
         // Chords only
-        const chordTokens = line
-          .split(/\s+/)
-          .filter((t) => t && !/^[|:\-.x\d]+$/i.test(t))
-          .filter(isChord)
+        const chordTokens = extractChordsWithPositions(line).map(({ chord }) => chord)
 
         if (chordTokens.length > 0) {
           currentSection.lines.push({

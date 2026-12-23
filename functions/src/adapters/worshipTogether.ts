@@ -49,7 +49,8 @@ export const worshipTogetherAdapter: SiteAdapter = {
         if (lyric.trim()) hasLyrics = true
 
         // Pad segments so chords align above their corresponding lyrics
-        const maxLen = Math.max(note.length, lyric.length)
+        // and always leave a space after a chord, so two chords never join into one
+        const maxLen = Math.max(note ? note.length + 1 : 0, lyric.length)
         if (note) {
           note = note.padEnd(maxLen, ' ')
         } else {

@@ -31,6 +31,18 @@ describe('detectSectionHeader', () => {
     expect(detectSectionHeader('Amazing grace how sweet the sound')).toBeNull()
     expect(detectSectionHeader('G   C   D   G')).toBeNull()
   })
+
+  it('keeps a lyric that starts with a section word', () => {
+    expect(detectSectionHeader('Bridge over the quiet water')).toBeNull()
+    expect(detectSectionHeader('Verse A')).toEqual({ type: 'Verse', label: 'Verse A' })
+    expect(detectSectionHeader('Chorus (x2)')).toEqual({ type: 'Chorus', label: 'Chorus (x2)' })
+  })
+
+  it('treats a line in round brackets as an echo unless it names a section', () => {
+    expect(detectSectionHeader('(walk the river road)')).toBeNull()
+    expect(detectSectionHeader('(x2)')).toBeNull()
+    expect(detectSectionHeader('(Bridge)')).toEqual({ type: 'Other', label: 'Bridge' })
+  })
 })
 
 describe('isTabLine', () => {
@@ -54,6 +66,14 @@ describe('extractChordsWithPositions', () => {
       { pos: 0, chord: 'G' },
       { pos: 8, chord: 'C' },
       { pos: 17, chord: 'D' },
+    ])
+  })
+
+  it('keeps chords in brackets, with stars or against bar lines, in their own column', () => {
+    expect(extractChordsWithPositions('|G   (C)  D*  (To Chorus)')).toEqual([
+      { pos: 1, chord: 'G' },
+      { pos: 6, chord: 'C' },
+      { pos: 10, chord: 'D' },
     ])
   })
 })
@@ -88,6 +108,19 @@ I've been set free
         { pos: 9, chord: 'C' },
       ])
     }
+  })
+
+  it('keeps chords written on the header line', () => {
+    expect(normalizeSongText('[Intro] G D Em C\n\nVerse 1\nG\nsmall lamp glowing')).toMatchObject([
+      { label: 'Intro', lines: [{ kind: 'chords-only', chords: ['G', 'D', 'Em', 'C'] }] },
+      { label: 'Verse 1', lines: [{ text: 'small lamp glowing' }] },
+    ])
+  })
+
+  it('reads bar lines and strums as chords, not lyrics', () => {
+    expect(normalizeSongText('[Verse]\n| G / / / | C / / / |\n[Chorus]\nG\nhello')[0].lines).toEqual([
+      { kind: 'chords-only', chords: ['G', 'C'] },
+    ])
   })
 
   it('handles chords-only lines and tabs', () => {
