@@ -169,13 +169,14 @@ export default function HomePage() {
     undo: undoSetRemoval,
   } = usePendingRemoval<Session>({ onCommit: commitSetRemoval, onError: setDeleteError })
 
-  const commitLibraryClear = useCallback(async () => {
-    await songCache.clearAll()
-    const all = await sessionStore.getAllSessions()
-    for (const s of all) {
-      await sessionStore.deleteSession(s.id)
+  const commitLibraryClear = useCallback(async (setIds: string[]) => {
+    for (const id of setIds) {
+      await sessionStore.deleteSession(id)
     }
-    setSessions([])
+    // A set made during the undo window stays, and still needs its songs.
+    const left = (await sessionStore.getAllSessions()).filter((s) => !setIds.includes(s.id))
+    if (left.length === 0) await songCache.clearAll()
+    setSessions(left)
     await clearRecentSharedLyrics()
     setRecentLyrics([])
   }, [])
@@ -184,10 +185,10 @@ export default function HomePage() {
     pending: pendingLibraryClear,
     start: startLibraryClear,
     undo: undoLibraryClear,
-  } = usePendingRemoval<boolean>({ onCommit: commitLibraryClear })
+  } = usePendingRemoval<string[]>({ onCommit: commitLibraryClear })
 
   const visibleSessions = pendingLibraryClear
-    ? []
+    ? sessions.filter((session) => !pendingLibraryClear.includes(session.id))
     : pendingSetRemoval
       ? sessions.filter((session) => session.id !== pendingSetRemoval.id)
       : sessions
@@ -242,7 +243,7 @@ export default function HomePage() {
 
   const confirmClearLibrary = () => {
     setConfirmingClearLibrary(false)
-    startLibraryClear(true)
+    startLibraryClear(sessions.map((session) => session.id))
   }
 
   const handleExtract = async () => {
@@ -861,9 +862,13 @@ export default function HomePage() {
       <ConfirmDialog
         open={confirmingClearLibrary}
         onClose={() => setConfirmingClearLibrary(false)}
-        title="Clear cache?"
-        description="Clear all cached songs, sets, and recent lyrics? You can undo for 5 seconds."
-        confirmLabel="Clear cache"
+        title="Clear library?"
+        description={
+          syncState.signedIn
+            ? 'This deletes all your saved sets, on this device and in your account. It also clears saved songs and recent lyrics from this device. You can undo for 5 seconds. After that, deleted sets stay in Recently deleted for 30 days.'
+            : 'This deletes all your saved sets, songs and recent lyrics from this device. You can undo for 5 seconds. After that, they cannot be recovered.'
+        }
+        confirmLabel="Delete all sets"
         destructive
         onConfirm={confirmClearLibrary}
       />

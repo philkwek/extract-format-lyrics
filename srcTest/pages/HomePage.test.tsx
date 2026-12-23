@@ -469,13 +469,14 @@ describe('HomePage native dialog replacements', () => {
     )
 
     fireEvent.click(await screen.findByRole('button', { name: 'Clear library' }))
-    expect(screen.getByRole('dialog', { name: 'Clear cache?' })).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Clear library?' })).toBeTruthy()
+    expect(screen.getByText(/deletes all your saved sets/)).toBeTruthy()
     expect(clearSpy).not.toHaveBeenCalled()
 
     vi.useFakeTimers()
-    const dialog = screen.getByRole('dialog', { name: 'Clear cache?' })
+    const dialog = screen.getByRole('dialog', { name: 'Clear library?' })
     const confirmBtn = Array.from(dialog.querySelectorAll('button')).find(
-      (b) => b.textContent === 'Clear cache',
+      (b) => b.textContent === 'Delete all sets',
     )!
     fireEvent.click(confirmBtn)
     await act(async () => {})
@@ -498,9 +499,9 @@ describe('HomePage native dialog replacements', () => {
     vi.useRealTimers()
     fireEvent.click(screen.getByRole('button', { name: 'Clear library' }))
     vi.useFakeTimers()
-    const dialog2 = screen.getByRole('dialog', { name: 'Clear cache?' })
+    const dialog2 = screen.getByRole('dialog', { name: 'Clear library?' })
     const confirmBtn2 = Array.from(dialog2.querySelectorAll('button')).find(
-      (b) => b.textContent === 'Clear cache',
+      (b) => b.textContent === 'Delete all sets',
     )!
     fireEvent.click(confirmBtn2)
     await act(async () => {})
@@ -513,6 +514,31 @@ describe('HomePage native dialog replacements', () => {
 
     expect(clearSpy).toHaveBeenCalledTimes(1)
     expect(delSpy).toHaveBeenCalledWith('s1')
+  })
+
+  it('keeps a set made while a library clear could still be undone', async () => {
+    const old = { createdAt: 0, songs: [], id: 's1', name: 'Sunday Set' }
+    const added = { createdAt: 1, songs: [], id: 's2', name: 'New Set' }
+    const getAll = vi
+      .spyOn(sessionStoreModule.sessionStore, 'getAllSessions')
+      .mockResolvedValue([old] as never)
+    const clearSpy = vi.spyOn(songCache, 'clearAll').mockResolvedValue()
+    const delSpy = vi.spyOn(sessionStoreModule.sessionStore, 'deleteSession').mockResolvedValue()
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear library' }))
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all sets' }))
+    getAll.mockResolvedValue([old, added] as never)
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+
+    expect(delSpy.mock.calls).toEqual([['s1']])
+    expect(clearSpy).not.toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: /New Set/ })).toBeTruthy()
+    vi.useRealTimers()
   })
 
   it('shows an inline dismissible error banner when setlist creation fails', async () => {
