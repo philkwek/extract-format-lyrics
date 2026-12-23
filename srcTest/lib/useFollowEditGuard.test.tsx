@@ -128,6 +128,19 @@ describe('useFollowEditGuard', () => {
     expect(sessionStore.createSetCopy).not.toHaveBeenCalled()
   })
 
+  it('saves once when Save is pressed twice', async () => {
+    let finish = () => {}
+    const onSavePreview = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+    render(<Harness following={false} onSavePreview={onSavePreview} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const save = await screen.findByRole('button', { name: 'Save' })
+    fireEvent.click(save)
+    fireEvent.click(save)
+    expect(onSavePreview).toHaveBeenCalledTimes(1)
+    finish()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
   it('closes a preview save on Cancel without running the action', async () => {
     const onSavePreview = vi.fn(async () => {})
     render(<Harness following={false} onSavePreview={onSavePreview} />)

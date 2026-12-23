@@ -23,6 +23,8 @@ export function useFollowEditGuard({
   const navigate = useNavigate()
   const [pending, setPending] = useState<(() => void) | null>(null)
   const openRef = useRef(false)
+  // A second tap while saving would make a second set.
+  const savingRef = useRef(false)
 
   const guard = useCallback(
     (action: () => void) => {
@@ -44,19 +46,25 @@ export function useFollowEditGuard({
   }
 
   const savePreview = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
     try {
       await onSavePreview?.()
     } finally {
+      savingRef.current = false
       close()
     }
   }
 
   const makeCopy = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
     controllerRef.current?.dropDeferred()
     try {
       const stored = sessionId ? await sessionStore.getSession(sessionId) : null
       if (stored) navigate(sessionPath(await sessionStore.createSetCopy(stored)))
     } finally {
+      savingRef.current = false
       close()
     }
   }
