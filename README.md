@@ -109,7 +109,7 @@ The sections below are for running or working on the project yourself. You don't
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS and React Router.
 - **Local storage:** IndexedDB through `idb-keyval` for songs and sets; browser preferences for display settings.
-- **Backend:** Firebase Cloud Functions, Node.js 22, TypeScript and Cheerio. Selectable-text PDFs use direct extraction where possible; other pages and images use Gemini.
+- **Backend:** Firebase Cloud Functions, Node.js 22, TypeScript and Cheerio.
 - **Hosting:** Firebase Hosting serves the app and routes `/api/**` to the backend. Production chart extraction calls the function directly to allow longer requests.
 - **Sharing:** Firestore stores set snapshots in `sharedSets`, live shares in `liveSets` and `liveSetSongs`, and reusable lyrics publications in `sharedLyrics`. Lyrics updates require a secret kept in the publishing browser. Display preferences stay local.
 
@@ -145,8 +145,6 @@ The emulator doesn't delete expired documents (Firestore TTL) and doesn't check 
 
 To test the security rules and the Firestore code against the emulator, stop the backend and run `npm run test:emulator`.
 
-For images or PDFs that need Gemini, configure `GEMINI_API_KEY` for the backend or provide a key through the upload dialog. Keep credentials out of Git.
-
 ### Checks
 
 ```bash
@@ -165,8 +163,7 @@ For your own deployment:
 
 1. Configure your Firebase project in `.firebaserc` and enable Firestore in Native mode.
 2. Configure Firestore TTL policies on the `expiresAt` field for the `sharedSets`, `sharedLyrics`, `setLinks`, `liveSets`, `liveSetSongs` and `songs` collection groups (`songs` holds the content of both lyrics and set links), and on the `ttlAt` field for `searchCache`, `sourceCharts`, `chartAliases` and `chartSimplifications`. The backend checks expiry on read; TTL deletes the data later.
-3. Configure the `GEMINI_API_KEY` function secret for chart extraction that needs Gemini.
-4. Build and deploy:
+3. Build and deploy:
 
 ```bash
 npm run build
