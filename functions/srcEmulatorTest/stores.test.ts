@@ -247,6 +247,30 @@ describe('caches on Firestore', () => {
     expect((await cache.getAlias('a'))?.target).toBe('k')
   })
 
+  it('chart and search caches keep entries with missing optional fields', async () => {
+    const expiresAt = Date.now() + 60_000
+    const charts = new FirestoreChartCacheStore(db)
+    await charts.setChart('no-capo', {
+      v: 1,
+      parserVersion: 'v',
+      canonicalUrl: song.sourceUrl,
+      song: { ...song, capo: undefined },
+      expiresAt,
+    })
+    expect((await charts.getChart('no-capo'))?.song.title).toBe('Demo')
+
+    const searches = new FirestoreSearchCacheStore(db)
+    const result = { site: 'x', title: 'Demo', artist: 'Nobody', url: 'https://x.test/1' }
+    await searches.set('q', {
+      v: 1,
+      results: [{ ...result, rating: undefined }],
+      sources: [],
+      partial: false,
+      expiresAt,
+    } as never)
+    expect(await searches.get('q')).not.toBeNull()
+  })
+
   it('simplification cache round-trips', async () => {
     const cache = new FirestoreSimplificationCacheStore(db)
     const entry = {

@@ -1,13 +1,13 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { BoundedMap } from '../boundedMap.js'
-import { database, documentId, ttlAt } from '../firestore.js'
+import { database, documentId, ttlAt, withoutUndefined } from '../firestore.js'
 import type { SearchCandidate, SearchSourceStatus } from './types.js'
 
 /**
  * Search cache version. Bump when the selection policy or response shape
  * changes so old documents can never be mistaken for current results.
  */
-export const SEARCH_CACHE_VERSION = 'search-v5'
+export const SEARCH_CACHE_VERSION = 'search-v6'
 export const SEARCH_CACHE_TTL_MS = 5 * 60_000
 export const PARTIAL_SEARCH_CACHE_TTL_MS = 30_000
 export const SEARCH_CACHE_MAX_ENTRIES = 100
@@ -78,7 +78,7 @@ export class FirestoreSearchCacheStore implements SearchCacheStore {
     await this.db
       .collection(COLLECTION)
       .doc(documentId(key))
-      .set({ ...entry, ttlAt: ttlAt(entry.expiresAt) })
+      .set({ ...withoutUndefined(entry), ttlAt: ttlAt(entry.expiresAt) })
   }
 }
 

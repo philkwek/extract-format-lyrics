@@ -15,3 +15,8 @@ export function documentId(key: string): string {
 export function ttlAt(expiresAtMs: number): Timestamp {
   return Timestamp.fromMillis(expiresAtMs)
 }
+
+/** Firestore refuses a document with an undefined field, such as a song with no capo. */
+export function withoutUndefined<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}

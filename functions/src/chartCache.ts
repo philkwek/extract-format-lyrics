@@ -1,11 +1,11 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { BoundedMap } from './boundedMap.js'
-import { database, documentId, ttlAt } from './firestore.js'
+import { database, documentId, ttlAt, withoutUndefined } from './firestore.js'
 import type { Song } from './types.js'
 import { canonicalChartUrl, checkUrl } from './urls.js'
 
 /** Bump when the normalized Song schema or adapter output changes. */
-export const CHART_CACHE_VERSION = 'chart-v2'
+export const CHART_CACHE_VERSION = 'chart-v3'
 export const CHART_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 export const CHART_ALIAS_TTL_MS = 24 * 60 * 60 * 1000
 export const CHART_CACHE_MAX_ENTRIES = 50
@@ -48,7 +48,7 @@ export class FirestoreChartCacheStore implements ChartCacheStore {
     await this.db
       .collection(CHARTS_COLLECTION)
       .doc(documentId(key))
-      .set({ ...entry, ttlAt: ttlAt(entry.expiresAt) })
+      .set({ ...withoutUndefined(entry), ttlAt: ttlAt(entry.expiresAt) })
   }
 
   async getAlias(key: string): Promise<ChartAliasEntry | null> {
@@ -60,7 +60,7 @@ export class FirestoreChartCacheStore implements ChartCacheStore {
     await this.db
       .collection(ALIASES_COLLECTION)
       .doc(documentId(key))
-      .set({ ...entry, ttlAt: ttlAt(entry.expiresAt) })
+      .set({ ...withoutUndefined(entry), ttlAt: ttlAt(entry.expiresAt) })
   }
 }
 

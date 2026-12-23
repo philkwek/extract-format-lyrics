@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { BoundedMap } from './boundedMap.js'
-import { database, documentId, ttlAt } from './firestore.js'
+import { database, documentId, ttlAt, withoutUndefined } from './firestore.js'
 import type { Section } from './types.js'
 import { FetchError, safeFetchHtml } from './safeFetch.js'
 import { canonicalChartUrl, checkUrl, siteForHost } from './urls.js'
@@ -9,7 +9,7 @@ import { adapterForUrl } from './scraper.js'
 import { deduplicateSongSections, normalizeSongText } from './normalizer.js'
 import { elapsedMs, recordTiming } from './metrics.js'
 
-export const SIMPLIFICATION_CACHE_VERSION = 'simplification-v2'
+export const SIMPLIFICATION_CACHE_VERSION = 'simplification-v3'
 export const SIMPLIFICATION_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 export const SIMPLIFICATION_UNAVAILABLE_TTL_MS = 5 * 60 * 1000
 export const SIMPLIFICATION_CACHE_MAX_ENTRIES = 100
@@ -59,7 +59,7 @@ export class FirestoreSimplificationCacheStore implements SimplificationCacheSto
     await this.db
       .collection(COLLECTION)
       .doc(documentId(key))
-      .set({ ...entry, ttlAt: ttlAt(entry.expiresAt) })
+      .set({ ...withoutUndefined(entry), ttlAt: ttlAt(entry.expiresAt) })
   }
 }
 
