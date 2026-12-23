@@ -58,7 +58,7 @@ export interface Session {
   lastHostHash?: string
   /** Last host manifest revision applied. */
   liveRev?: number
-  /** Set once the host stops the live share or its link expires; neither can come back. */
+  /** Set when the host stops the live share or its link expires; a newer host version clears it. */
   liveEnded?: 'stopped' | 'expired'
   /** Links that failed to import; shown until dismissed, never copied or shared. */
   importFailures?: ImportFailure[]
@@ -338,15 +338,23 @@ export class SessionStore {
     return session
   }
 
-  async updateSession(session: Session): Promise<void> {
-    for (const item of session.songs) {
-      item.entryId ||= makeEntryId()
-    }
+  /**
+   * Saves a set. With `change`, applies it to the stored set instead, so a page holding an older
+   * copy doesn't undo what another tab or device saved. Returns what was saved.
+   */
+  async updateSession(
+    session: Session,
+    change?: (stored: Session) => Session,
+  ): Promise<Session | null> {
     const updated = await this.enqueue(async () => {
       const list = await this.getAllSessions()
       const index = list.findIndex((s) => s.id === session.id)
-      if (index < 0) return false
+      if (index < 0) return null
       const existing = list[index]
+      if (change) session = change(existing)
+      for (const item of session.songs) {
+        item.entryId ||= makeEntryId()
+      }
       session.publicId ??= existing.publicId
       session.importedFromLinkId ??= existing.importedFromLinkId
       session.liveSourceId ??= existing.liveSourceId
@@ -371,9 +379,10 @@ export class SessionStore {
       }
       list[index] = session
       await this.store.set(SESSIONS_STORAGE_KEY, list)
-      return true
+      return session
     })
-    if (updated) this.emit({ type: 'updated', sessionId: session.id, session })
+    if (updated) this.emit({ type: 'updated', sessionId: updated.id, session: updated })
+    return updated
   }
 
   /** Inserts or replaces a set pulled from the account, without re-stamping its updatedAt. */

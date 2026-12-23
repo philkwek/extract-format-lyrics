@@ -986,6 +986,27 @@ describe('SessionStore', () => {
       expect(events).toHaveLength(1)
     })
 
+    it('applies a change to the stored set, not to an older copy of it', async () => {
+      const { store } = makeStores()
+      const older = await store.createSession([{ url: 'https://x.test/a', title: 'A' }], 'Sunday')
+      const newer = (await store.getSession(older.id))!
+      newer.songs.push({ url: 'https://x.test/b', title: 'B' })
+      await store.updateSession(newer)
+
+      const saved = await store.updateSession(older, (stored) => ({
+        ...stored,
+        songs: stored.songs.map((song) =>
+          song.title === 'A' ? { ...song, targetKey: 'D' } : song,
+        ),
+      }))
+
+      expect(saved?.songs.map((song) => [song.title, song.targetKey])).toEqual([
+        ['A', 'D'],
+        ['B', undefined],
+      ])
+      expect((await store.getSession(older.id))?.songs).toHaveLength(2)
+    })
+
     it('removes remote sets with a remote deleted event and leaves local events plain', async () => {
       const { store } = makeStores()
       const events: SessionChangeEvent[] = []
