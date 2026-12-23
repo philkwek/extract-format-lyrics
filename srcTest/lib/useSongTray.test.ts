@@ -43,6 +43,18 @@ describe('useSongTray', () => {
     expect(result.current.isFull).toBe(true)
   })
 
+  it('stays at the limit when a removed song could come back', () => {
+    const { result } = renderHook(() => useSongTray())
+    act(() => {
+      for (let n = 0; n < TRAY_MAX_SONGS; n += 1) result.current.add(song(n))
+    })
+    act(() => result.current.remove(song(0).url))
+    act(() => result.current.add(song(99)))
+    expect(result.current.items.at(-1)?.title).toBe('Song 99')
+    act(() => result.current.undoNote?.action.run())
+    expect(result.current.items).toHaveLength(TRAY_MAX_SONGS)
+  })
+
   it('moves songs and ignores moves past either end', () => {
     const { result } = renderHook(() => useSongTray())
     act(() => {

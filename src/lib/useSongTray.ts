@@ -38,31 +38,6 @@ export function useSongTray() {
   const urls = useMemo(() => new Set(items.map((item) => item.url)), [items])
   const isFull = items.length >= TRAY_MAX_SONGS
 
-  const add = useCallback(
-    (candidate: SearchCandidate) => {
-      // Picking the song that was just removed is the same as pressing Undo.
-      if (pending?.url === candidate.url) {
-        undoRemoval()
-        return
-      }
-      setStored((prev) => {
-        const shown = pending ? prev.filter((item) => item.url !== pending.url) : prev
-        return shown.length >= TRAY_MAX_SONGS || prev.some((item) => item.url === candidate.url)
-          ? prev
-          : [...prev, candidate]
-      })
-    },
-    [pending, undoRemoval],
-  )
-
-  const remove = useCallback(
-    (url: string) => {
-      const candidate = stored.find((item) => item.url === url)
-      if (candidate) startRemoval(candidate)
-    },
-    [stored, startRemoval],
-  )
-
   // Any reorder makes the pending removal final: the order is built from what is on screen.
   const settleOrder = useCallback(
     (next: SearchCandidate[]) => {
@@ -78,6 +53,35 @@ export function useSongTray() {
       }
     },
     [pending, undoRemoval],
+  )
+
+  const add = useCallback(
+    (candidate: SearchCandidate) => {
+      // Picking the song that was just removed is the same as pressing Undo.
+      if (pending?.url === candidate.url) {
+        undoRemoval()
+        return
+      }
+      // The new song takes the removed one's place, so Undo can't push the tray past its limit.
+      if (pending && stored.length >= TRAY_MAX_SONGS && !urls.has(candidate.url)) {
+        settleOrder([...items, candidate])
+        return
+      }
+      setStored((prev) =>
+        prev.length >= TRAY_MAX_SONGS || prev.some((item) => item.url === candidate.url)
+          ? prev
+          : [...prev, candidate],
+      )
+    },
+    [pending, undoRemoval, stored, urls, items, settleOrder],
+  )
+
+  const remove = useCallback(
+    (url: string) => {
+      const candidate = stored.find((item) => item.url === url)
+      if (candidate) startRemoval(candidate)
+    },
+    [stored, startRemoval],
   )
 
   const move = useCallback(
