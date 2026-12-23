@@ -57,6 +57,14 @@ describe('lineSplit', () => {
     expect(secondSplit?.[1].splitFromPrevious).toBe(true)
   })
 
+  it('can still merge back to the original line after a middle merge', () => {
+    const [first, rest] = splitLyricLine(lyricLine, 8)!
+    const [second, third] = splitLyricLine(rest, 6)!
+    const merged = mergeLyricLines(second, third)!
+    expect(merged.splitFromPrevious).toBe(true)
+    expect(mergeLyricLines(first, merged)).toEqual(lyricLine)
+  })
+
   it('rejects invalid boundaries and non-lyric lines', () => {
     expect(splitLyricLine(lyricLine, 9)).toBeNull()
     expect(splitLyricLine({ kind: 'chords-only', chords: ['G'] }, 0)).toBeNull()

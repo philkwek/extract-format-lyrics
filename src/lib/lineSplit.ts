@@ -49,6 +49,7 @@ export function mergeLyricLines(first: Line, second: Line): LyricLine | null {
   return {
     kind: 'lyric',
     text: first.text + second.text,
+    ...(first.splitFromPrevious ? { splitFromPrevious: true } : {}),
     chords: [
       ...first.chords.map((chord) => ({ ...chord })),
       ...second.chords.map((chord) => ({ ...chord, pos: chord.pos + first.text.length })),
