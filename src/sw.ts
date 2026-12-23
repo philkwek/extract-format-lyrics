@@ -64,7 +64,7 @@ registerRoute(
 )
 
 registerRoute(
-  ({ url }) => url.href.startsWith('https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@'),
+  ({ url }) => url.href.startsWith('https://cdn.jsdelivr.net/npm/@expo-google-fonts/'),
   new CacheFirst({
     cacheName: 'pdf-cjk-fonts-v1',
     plugins: [new ExpirationPlugin({ maxEntries: 2, maxAgeSeconds: 365 * DAY })],

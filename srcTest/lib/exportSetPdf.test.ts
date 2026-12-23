@@ -2,12 +2,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, PDFPage } from 'pdf-lib'
 import {
   buildSetPdf,
   deliverPdf,
   hasCjkText,
   sanitizePdfFilename,
+  wholeOffsetFontkit,
   type PdfDocumentInput,
 } from '../../src/lib/exportSetPdf'
 import { isMobileOrTablet } from '../../src/lib/device'
@@ -126,6 +127,80 @@ describe('buildSetPdf', () => {
     const { width, height } = doc.getPage(0).getSize()
     expect(width).toBeCloseTo(595.28, 1)
     expect(height).toBeCloseTo(841.89, 1)
+  })
+
+  it('draws sharps, flats and whole tab lines with the brand fonts', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (!url.startsWith('/fonts/pdf/')) return { ok: false } as Response
+        const buf = fs.readFileSync(path.join(process.cwd(), 'public', url))
+        return { ok: true, arrayBuffer: async () => new Uint8Array(buf).buffer } as Response
+      }),
+    )
+    const drawText = vi.spyOn(PDFPage.prototype, 'drawText')
+    const raw = `e|${'-0-2-3-'.repeat(20)}|`
+    const input = makeInput()
+    input.songPages = [
+      {
+        ...input.songPages[0],
+        page: {
+          fontSizePx: 14,
+          columns: 2,
+          columnsData: [
+            [
+              {
+                type: 'Verse',
+                label: 'Verse 1',
+                lines: [
+                  { kind: 'lyric', text: 'la 奇 la', chords: [{ pos: 0, chord: 'F♯m/B♭' }] },
+                  { kind: 'tab', raw },
+                ],
+              },
+            ],
+            [],
+          ],
+        },
+      },
+    ]
+
+    await buildSetPdf(input)
+
+    const drawn = drawText.mock.calls.map(([text]) => text)
+    expect(drawn).toContain('F#m/Bb')
+    expect(drawn).toContain('la ? la')
+    expect(drawn).toContain(raw)
+  })
+
+  it('uses a TrueType font that has the letters of the song', async () => {
+    const fetchMock = vi.fn(async (url: string) => ({ ok: false, url }) as Response)
+    vi.stubGlobal('fetch', fetchMock)
+    const cjkFontFor = async (setName: string) => {
+      fetchMock.mockClear()
+      await buildSetPdf({ ...makeInput(), setName })
+      return fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith('https:'))
+    }
+
+    expect(await cjkFontFor('Sunday')).toEqual([])
+    expect(await cjkFontFor('小灯')).toEqual([expect.stringMatching(/SansSC.*\.ttf$/)])
+    expect(await cjkFontFor('작은 등불')).toEqual([expect.stringMatching(/SansKR.*\.ttf$/)])
+    expect(await cjkFontFor('작은 등불 小灯')).toHaveLength(2)
+  })
+
+  it('keeps whole glyph offsets in a trimmed font', async () => {
+    const bytes = fs.readFileSync(path.join(process.cwd(), 'public/fonts/pdf/JetBrainsMono-Regular.ttf'))
+    const subset = wholeOffsetFontkit.create(bytes).createSubset()
+    subset.includeGlyph(40)
+    const chunks: Uint8Array[] = []
+    await new Promise((resolve) => {
+      subset
+        .encodeStream()
+        .on('data', (chunk) => chunks.push(chunk))
+        .on('end', () => resolve(null))
+    })
+    const trimmed = wholeOffsetFontkit.create(Buffer.concat(chunks))
+    const { head } = trimmed as unknown as { head: { indexToLocFormat: number } }
+    expect(head.indexToLocFormat).toBe(1)
   })
 
   it('falls back cleanly when offline and handles symbols, emoji, CJK, and compact cover', async () => {

@@ -44,8 +44,13 @@ const FOOTER_RULE_TOP_PX = 1065
 const FOOTER_TEXT_TOP_PX = 1083
 
 const CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\u3000-\u303F\uFF00-\uFFEF]/
+const KOREAN_RE = /[\uAC00-\uD7AF]+/g
+// These must be TrueType: pdf-lib breaks the letters when it subsets the OTF versions.
 const CJK_FONT_URL =
-  'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf'
+  'https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-sc@0.4.4/400Regular/NotoSansSC_400Regular.ttf'
+/** The font above has no Korean letters. */
+const KOREAN_FONT_URL =
+  'https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-kr@0.4.4/400Regular/NotoSansKR_400Regular.ttf'
 
 const BRAND_FONT_URLS = {
   displayBold: '/fonts/pdf/BricolageGrotesque-Bold.ttf',
@@ -118,41 +123,52 @@ interface FontBundle {
   sansBold: PDFFont
   monoRegular: PDFFont
   monoBold: PDFFont
-  cjk: PDFFont | null
+  cjk: PDFFont[]
 }
 
-function inputNeedsCjk(input: PdfDocumentInput): boolean {
-  if (hasCjkText(input.setName)) return true
-  for (const entry of input.coverEntries) {
-    if (hasCjkText(entry.title) || hasCjkText(entry.artist) || hasCjkText(entry.meta)) return true
-  }
-  for (const songPage of input.songPages) {
-    if (
-      hasCjkText(songPage.title) ||
-      hasCjkText(songPage.artist) ||
-      songPage.meta.some(hasCjkText)
-    ) {
-      return true
-    }
-    for (const col of songPage.page.columnsData) {
-      for (const section of col) {
-        if (hasCjkText(section.label)) return true
-        for (const line of section.lines) {
-          if (line.kind === 'lyric' && hasCjkText(line.text)) return true
-          if (line.kind === 'tab' && hasCjkText(line.raw)) return true
+function cjkFontUrls(input: PdfDocumentInput): string[] {
+  const text = JSON.stringify(input)
+  return [
+    ...(hasCjkText(text.replace(KOREAN_RE, '')) ? [CJK_FONT_URL] : []),
+    ...(text.search(KOREAN_RE) >= 0 ? [KOREAN_FONT_URL] : []),
+  ]
+}
+
+interface GlyphSubset {
+  loca: { version?: number }
+  _addGlyph?: (glyphId: number) => number
+}
+
+/**
+ * fontkit halves glyph offsets when it writes a small subset, so a glyph with an odd byte length
+ * makes the ones after it vanish. Version 1 of the offset table keeps them whole.
+ */
+export const wholeOffsetFontkit: typeof fontkit = {
+  create(bytes, postscriptName) {
+    const font = fontkit.create(bytes, postscriptName)
+    const createSubset = font.createSubset.bind(font)
+    font.createSubset = () => {
+      const subset = createSubset()
+      const glyphs = subset as unknown as GlyphSubset
+      const addGlyph = glyphs._addGlyph?.bind(subset)
+      if (addGlyph) {
+        glyphs._addGlyph = (glyphId) => {
+          glyphs.loca.version = 1
+          return addGlyph(glyphId)
         }
       }
+      return subset
     }
-  }
-  return false
+    return font
+  },
 }
 
-async function loadFonts(pdfDoc: PDFDocument, needsCjk: boolean): Promise<FontBundle> {
-  pdfDoc.registerFontkit(fontkit)
+async function loadFonts(pdfDoc: PDFDocument, cjkUrls: string[]): Promise<FontBundle> {
+  pdfDoc.registerFontkit(wholeOffsetFontkit)
 
   const keys = Object.keys(BRAND_FONT_URLS) as BrandFontKey[]
   const loadedBytes = await Promise.all(keys.map((key) => fetchFontBytes(BRAND_FONT_URLS[key])))
-  const cjkBytesPromise = needsCjk ? fetchFontBytes(CJK_FONT_URL) : Promise.resolve(null)
+  const cjkBytesPromise = Promise.all(cjkUrls.map(fetchFontBytes))
 
   const embedOrFallback = async (bytes: Uint8Array | null, fallback: StandardFonts) => {
     if (bytes) {
@@ -179,12 +195,13 @@ async function loadFonts(pdfDoc: PDFDocument, needsCjk: boolean): Promise<FontBu
       cjkBytesPromise,
     ])
 
-  let cjk: PDFFont | null = null
-  if (cjkBytes) {
+  const cjk: PDFFont[] = []
+  for (const bytes of cjkBytes) {
+    if (!bytes) continue
     try {
-      cjk = await pdfDoc.embedFont(cjkBytes, { subset: true })
+      cjk.push(await pdfDoc.embedFont(bytes, { subset: true }))
     } catch {
-      cjk = null
+      // Letters with no font print as "?".
     }
   }
 
@@ -201,13 +218,8 @@ function canEncodeChar(font: PDFFont, ch: string): boolean {
   }
   const hit = cache.get(ch)
   if (hit !== undefined) return hit
-  let ok: boolean
-  try {
-    font.encodeText(ch)
-    ok = true
-  } catch {
-    ok = false
-  }
+  // Embedded fonts encode a missing character as an empty box instead of throwing.
+  const ok = font.getCharacterSet().includes(ch.codePointAt(0)!)
   cache.set(ch, ok)
   return ok
 }
@@ -231,7 +243,7 @@ interface TextRun {
   font: PDFFont
 }
 
-function segmentRuns(text: string, primaryFont: PDFFont, cjkFont: PDFFont | null): TextRun[] {
+function segmentRuns(text: string, primaryFont: PDFFont, cjkFonts: PDFFont[]): TextRun[] {
   const runs: TextRun[] = []
   let currentFont: PDFFont | null = null
   let buffer = ''
@@ -247,7 +259,8 @@ function segmentRuns(text: string, primaryFont: PDFFont, cjkFont: PDFFont | null
   }
 
   for (const ch of text) {
-    if (cjkFont && hasCjkText(ch) && canEncodeChar(cjkFont, ch)) {
+    const cjkFont = cjkFonts.find((font) => canEncodeChar(font, ch))
+    if (cjkFont && hasCjkText(ch)) {
       pushChar(ch, cjkFont)
       continue
     }
@@ -266,13 +279,12 @@ function segmentRuns(text: string, primaryFont: PDFFont, cjkFont: PDFFont | null
         continue
       }
     }
-    if (cjkFont && canEncodeChar(cjkFont, ch)) {
+    if (cjkFont) {
       pushChar(ch, cjkFont)
       continue
     }
-    if (canEncodeChar(primaryFont, ' ')) {
-      pushChar(' ', primaryFont)
-    }
+    // A missing lyric must stay visible; a missing symbol such as an emoji can go.
+    pushChar(hasCjkText(ch) ? '?' : ' ', primaryFont)
   }
 
   if (buffer && currentFont) {
@@ -286,11 +298,11 @@ function measureTextPx(
   text: string,
   font: PDFFont,
   fontSizePx: number,
-  cjkFont: PDFFont | null,
+  cjkFonts: PDFFont[],
 ): number {
   const sizePt = fontSizePx * PX_TO_PT
   let widthPt = 0
-  for (const run of segmentRuns(text, font, cjkFont)) {
+  for (const run of segmentRuns(text, font, cjkFonts)) {
     widthPt += run.font.widthOfTextAtSize(run.text, sizePt)
   }
   return widthPt / PX_TO_PT
@@ -304,7 +316,7 @@ function drawSafeText(
     topPx: number
     fontSizePx: number
     font: PDFFont
-    cjkFont: PDFFont | null
+    cjkFonts: PDFFont[]
     color: RGB
   },
 ): void {
@@ -312,7 +324,7 @@ function drawSafeText(
   let xPt = options.xPx * PX_TO_PT
   const yPt = A4_HEIGHT_PT - options.topPx * PX_TO_PT
 
-  for (const run of segmentRuns(text, options.font, options.cjkFont)) {
+  for (const run of segmentRuns(text, options.font, options.cjkFonts)) {
     if (!run.text) continue
     page.drawText(run.text, {
       x: xPt,
@@ -347,7 +359,7 @@ function wrapTextPx(
   maxWidthPx: number,
   font: PDFFont,
   fontSizePx: number,
-  cjkFont: PDFFont | null,
+  cjkFonts: PDFFont[],
 ): string[] {
   if (!text) return ['']
   const words = text.split(/\s+/)
@@ -356,16 +368,16 @@ function wrapTextPx(
 
   for (const word of words) {
     const candidate = current ? `${current} ${word}` : word
-    if (measureTextPx(candidate, font, fontSizePx, cjkFont) <= maxWidthPx) {
+    if (measureTextPx(candidate, font, fontSizePx, cjkFonts) <= maxWidthPx) {
       current = candidate
     } else {
       if (current) lines.push(current)
-      if (measureTextPx(word, font, fontSizePx, cjkFont) <= maxWidthPx) {
+      if (measureTextPx(word, font, fontSizePx, cjkFonts) <= maxWidthPx) {
         current = word
       } else {
         let chunk = ''
         for (const ch of word) {
-          if (measureTextPx(chunk + ch, font, fontSizePx, cjkFont) <= maxWidthPx) {
+          if (measureTextPx(chunk + ch, font, fontSizePx, cjkFonts) <= maxWidthPx) {
             chunk += ch
           } else {
             if (chunk) lines.push(chunk)
@@ -385,12 +397,12 @@ function truncateTextPx(
   maxWidthPx: number,
   font: PDFFont,
   fontSizePx: number,
-  cjkFont: PDFFont | null,
+  cjkFonts: PDFFont[],
 ): string {
-  if (measureTextPx(text, font, fontSizePx, cjkFont) <= maxWidthPx) return text
+  if (measureTextPx(text, font, fontSizePx, cjkFonts) <= maxWidthPx) return text
   let out = ''
   for (const ch of text) {
-    if (measureTextPx(out + ch, font, fontSizePx, cjkFont) > maxWidthPx) break
+    if (measureTextPx(out + ch, font, fontSizePx, cjkFonts) > maxWidthPx) break
     out += ch
   }
   return out
@@ -418,7 +430,7 @@ function drawRunningChrome(
       topPx: headerBaselinePx,
       fontSizePx: 9,
       font: fonts.sansRegular,
-      cjkFont: fonts.cjk,
+      cjkFonts: fonts.cjk,
       color: COLORS.subtle,
     })
   }
@@ -429,7 +441,7 @@ function drawRunningChrome(
       topPx: headerBaselinePx,
       fontSizePx: 9,
       font: fonts.sansRegular,
-      cjkFont: fonts.cjk,
+      cjkFonts: fonts.cjk,
       color: COLORS.subtle,
     })
   }
@@ -442,7 +454,7 @@ function drawRunningChrome(
       topPx: FOOTER_TEXT_TOP_PX,
       fontSizePx: 9,
       font: fonts.sansRegular,
-      cjkFont: fonts.cjk,
+      cjkFonts: fonts.cjk,
       color: COLORS.subtle,
     })
   }
@@ -453,7 +465,7 @@ function drawRunningChrome(
     topPx: FOOTER_TEXT_TOP_PX,
     fontSizePx: 9,
     font: fonts.sansRegular,
-    cjkFont: fonts.cjk,
+    cjkFonts: fonts.cjk,
     color: COLORS.subtle,
   })
 }
@@ -494,7 +506,7 @@ function drawCoverPage(
       topPx: y,
       fontSizePx: 34,
       font: fonts.displayBold,
-      cjkFont: fonts.cjk,
+      cjkFonts: fonts.cjk,
       color: COLORS.ink,
     })
     y += 34 * 1.1
@@ -506,7 +518,7 @@ function drawCoverPage(
     topPx: y,
     fontSizePx: 12,
     font: fonts.sansRegular,
-    cjkFont: fonts.cjk,
+    cjkFonts: fonts.cjk,
     color: COLORS.muted,
   })
   y += 28
@@ -520,7 +532,7 @@ function drawCoverPage(
       topPx: y,
       fontSizePx: 13,
       font: fonts.sansRegular,
-      cjkFont: fonts.cjk,
+      cjkFonts: fonts.cjk,
       color: COLORS.muted,
     })
     return
@@ -537,7 +549,7 @@ function drawCoverPage(
         topPx: titleBaseline,
         fontSizePx: 12,
         font: fonts.monoRegular,
-        cjkFont: fonts.cjk,
+        cjkFonts: fonts.cjk,
         color: COLORS.faint,
       })
 
@@ -557,7 +569,7 @@ function drawCoverPage(
         topPx: titleBaseline,
         fontSizePx: 14,
         font: fonts.sansSemiBold,
-        cjkFont: fonts.cjk,
+        cjkFonts: fonts.cjk,
         color: entry.missing ? COLORS.faint : COLORS.ink,
       })
       if (entry.missing) {
@@ -571,7 +583,7 @@ function drawCoverPage(
           topPx: titleBaseline,
           fontSizePx: 10,
           font: fonts.monoRegular,
-          cjkFont: fonts.cjk,
+          cjkFonts: fonts.cjk,
           color: COLORS.muted,
         })
       }
@@ -585,7 +597,7 @@ function drawCoverPage(
             topPx: titleBaseline + 14,
             fontSizePx: 11,
             font: fonts.sansRegular,
-            cjkFont: fonts.cjk,
+            cjkFonts: fonts.cjk,
             color: COLORS.subtle,
           },
         )
@@ -616,7 +628,7 @@ function drawCoverPage(
           topPx: titleBaseline,
           fontSizePx: 11,
           font: fonts.monoRegular,
-          cjkFont: fonts.cjk,
+          cjkFonts: fonts.cjk,
           color: COLORS.faint,
         })
 
@@ -636,7 +648,7 @@ function drawCoverPage(
           topPx: titleBaseline,
           fontSizePx: 12,
           font: fonts.sansSemiBold,
-          cjkFont: fonts.cjk,
+          cjkFonts: fonts.cjk,
           color: entry.missing ? COLORS.faint : COLORS.ink,
         })
         if (entry.missing) {
@@ -650,7 +662,7 @@ function drawCoverPage(
             topPx: titleBaseline,
             fontSizePx: 10,
             font: fonts.monoRegular,
-            cjkFont: fonts.cjk,
+            cjkFonts: fonts.cjk,
             color: COLORS.muted,
           })
         }
@@ -664,7 +676,7 @@ function drawCoverPage(
               topPx: titleBaseline + 12,
               fontSizePx: 10,
               font: fonts.sansRegular,
-              cjkFont: fonts.cjk,
+              cjkFonts: fonts.cjk,
               color: COLORS.subtle,
             },
           )
@@ -700,7 +712,7 @@ function drawCoverPage(
         topPx: ny,
         fontSizePx: 12,
         font: fonts.sansBold,
-        cjkFont: fonts.cjk,
+        cjkFonts: fonts.cjk,
         color: COLORS.ink,
       })
       ny += 14
@@ -712,7 +724,7 @@ function drawCoverPage(
           topPx: ny,
           fontSizePx: 11,
           font: fonts.sansRegular,
-          cjkFont: fonts.cjk,
+          cjkFonts: fonts.cjk,
           color: COLORS.muted,
         },
       )
@@ -724,7 +736,7 @@ function drawCoverPage(
           topPx: ny,
           fontSizePx: 11,
           font: fonts.sansRegular,
-          cjkFont: fonts.cjk,
+          cjkFonts: fonts.cjk,
           color: COLORS.muted,
         })
         ny += 14
@@ -744,17 +756,19 @@ function drawPrintLine(
   columnWidthPx: number,
 ): number {
   if (line.kind === 'tab') {
-    const tabSize = fontSizePx * 0.75
-    const clipped = truncateTextPx(line.raw, columnWidthPx, fonts.monoRegular, tabSize, fonts.cjk)
-    drawSafeText(page, clipped, {
+    const fullSize = fontSizePx * 0.75
+    const widthPx = measureTextPx(line.raw, fonts.monoRegular, fullSize, fonts.cjk)
+    // Shrink a wide tab to its column: the end of the riff must not be cut off.
+    const tabSize = fullSize * Math.min(1, columnWidthPx / Math.max(1, widthPx))
+    drawSafeText(page, line.raw, {
       xPx,
       topPx: topPx + tabSize * 1.15,
       fontSizePx: tabSize,
       font: fonts.monoRegular,
-      cjkFont: fonts.cjk,
+      cjkFonts: fonts.cjk,
       color: COLORS.muted,
     })
-    return tabSize * 1.5 + 2
+    return fullSize * 1.5 + 2
   }
 
   if (line.kind === 'chords-only') {
@@ -767,7 +781,7 @@ function drawPrintLine(
         topPx: y + fontSizePx * 1.15,
         fontSizePx,
         font: fonts.monoBold,
-        cjkFont: fonts.cjk,
+        cjkFonts: fonts.cjk,
         color: COLORS.chord,
       })
       y += fontSizePx * 1.5
@@ -812,7 +826,7 @@ function drawPrintLine(
           topPx: chordBaseline,
           fontSizePx,
           font: fonts.monoBold,
-          cjkFont: fonts.cjk,
+          cjkFonts: fonts.cjk,
           color: COLORS.chord,
         })
       }
@@ -822,7 +836,7 @@ function drawPrintLine(
         topPx: lyricBaseline,
         fontSizePx,
         font: fonts.monoRegular,
-        cjkFont: fonts.cjk,
+        cjkFonts: fonts.cjk,
         color: COLORS.body,
       })
 
@@ -857,7 +871,7 @@ function drawSection(
     topPx: labelBaseline,
     fontSizePx,
     font: fonts.monoBold,
-    cjkFont: fonts.cjk,
+    cjkFonts: fonts.cjk,
     color: COLORS.body,
   })
   const ruleY = y + fontSizePx * 1.3 + 4
@@ -906,7 +920,7 @@ function drawSongPage(
         topPx: y + 18,
         fontSizePx: 20,
         font: fonts.displayBold,
-        cjkFont: fonts.cjk,
+        cjkFonts: fonts.cjk,
         color: COLORS.ink,
       })
       y += 20 * 1.2
@@ -920,7 +934,7 @@ function drawSongPage(
         topPx: y + 9,
         fontSizePx: 10,
         font: fonts.sansRegular,
-        cjkFont: fonts.cjk,
+        cjkFonts: fonts.cjk,
         color: COLORS.muted,
       })
       y += 14
@@ -963,7 +977,7 @@ export async function buildSetPdf(
   pdfDoc.setTitle(input.setName)
   pdfDoc.setCreator('Sets & Sheets')
 
-  const fonts = await loadFonts(pdfDoc, inputNeedsCjk(input))
+  const fonts = await loadFonts(pdfDoc, cjkFontUrls(input))
   const totalPages = 1 + input.songPages.length
 
   const coverPage = pdfDoc.addPage([A4_WIDTH_PT, A4_HEIGHT_PT])
