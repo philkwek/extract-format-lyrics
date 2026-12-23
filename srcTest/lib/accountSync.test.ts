@@ -1363,6 +1363,102 @@ describe('account sync second fix round', () => {
     expect(reloaded.getSyncState().conflicts.size).toBe(0)
   })
 
+  it('keeps the delete question when the same account version arrives again', async () => {
+    const h = createHarness()
+    h.cache.songs.set(song('a').sourceUrl, song('a'))
+    const session = await seedSession(h.store)
+    const base = await syncedFrom(session, h.cache)
+    await seedBase(h, session, base)
+    const engine = h.startEngine()
+    await h.signIn()
+    h.setOnline(false)
+    await h.store.deleteSession(session.id)
+    await engine.idle()
+    const remote = remoteDoc({ ...base, name: 'Edited in cloud' }, 2)
+    h.fire.sets.set(session.id, remote)
+    h.setOnline(true)
+    await engine.flush()
+    await engine.idle()
+
+    h.fire.pushRemote(session.id, remote)
+    await engine.idle()
+
+    expect(engine.getSyncState().conflicts.has(session.id)).toBe(true)
+  })
+
+  it('downloads a set again after it was deleted here while signed out', async () => {
+    const h = createHarness()
+    h.cache.songs.set(song('a').sourceUrl, song('a'))
+    const session = await seedSession(h.store)
+    const base = await syncedFrom(session, h.cache)
+    await seedBase(h, session, base)
+    await h.store.deleteSession(session.id)
+    const engine = h.startEngine()
+    await h.signIn()
+
+    h.fire.pushRemote(session.id, remoteDoc(base, 1))
+    await engine.idle()
+
+    expect((await h.store.getSession(session.id))?.name).toBe('Sunday set')
+  })
+
+  describe('while the songs of a remote change download', () => {
+    async function startSlowDownload() {
+      const fire = new GatedFirestore()
+      const h = createHarness(fire)
+      h.cache.songs.set(song('a').sourceUrl, song('a'))
+      const session = await seedSession(h.store)
+      const base = await syncedFrom(session, h.cache)
+      await seedBase(h, session, base)
+      const engine = h.startEngine()
+      await h.signIn()
+      const added = song('b')
+      const contentHash = await hashSong(added)
+      fire.songs.set(contentHash, added)
+      let release = () => {}
+      fire.gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      fire.pushRemote(
+        session.id,
+        remoteDoc(
+          {
+            ...base,
+            songs: [
+              ...base.songs,
+              { entryId: 'e-b', url: added.sourceUrl, title: added.title, contentHash },
+            ],
+          },
+          2,
+        ),
+      )
+      await vi.advanceTimersByTimeAsync(10)
+      return { h, engine, session, release: () => release() }
+    }
+
+    it('keeps an edit made here', async () => {
+      const { h, engine, session, release } = await startSlowDownload()
+      await h.store.renameSession(session.id, 'Renamed here')
+      release()
+      await engine.idle()
+
+      const saved = await h.store.getSession(session.id)
+      expect(saved?.name).toBe('Renamed here')
+      expect(saved?.songs).toHaveLength(2)
+    })
+
+    it('asks about a set deleted here instead of quietly bringing it back', async () => {
+      const { h, engine, session, release } = await startSlowDownload()
+      await h.store.deleteSession(session.id)
+      release()
+      await engine.idle()
+
+      expect(engine.getSyncState().conflicts.get(session.id)?.diffs).toEqual([
+        { label: 'Saved set', local: 'Deleted', remote: 'Changed' },
+      ])
+    })
+  })
+
   it('skips an upload inside the lock when the set crosses limits while waiting', async () => {
     const h = createHarness()
     h.cache.songs.set(song('a').sourceUrl, song('a'))
@@ -2410,7 +2506,12 @@ describe('account download status', () => {
           name: 'Old set',
           createdAt: 0,
           songs: [
-            { entryId: 'e-old', url: oldSong.sourceUrl, title: oldSong.title, contentHash: oldHash },
+            {
+              entryId: 'e-old',
+              url: oldSong.sourceUrl,
+              title: oldSong.title,
+              contentHash: oldHash,
+            },
           ],
         },
         1,
@@ -2432,7 +2533,12 @@ describe('account download status', () => {
           name: 'New set',
           createdAt: 0,
           songs: [
-            { entryId: 'e-new', url: newSong.sourceUrl, title: newSong.title, contentHash: newHash },
+            {
+              entryId: 'e-new',
+              url: newSong.sourceUrl,
+              title: newSong.title,
+              contentHash: newHash,
+            },
           ],
         },
         1,

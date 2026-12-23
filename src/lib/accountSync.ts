@@ -879,6 +879,10 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     waitForOpenSet: boolean,
     openedAt?: number,
   ): Promise<void> {
+    // The kept copy matches the account until the person picks, so matching settles nothing.
+    const conflict = conflicts.get(setId)
+    if (conflict?.localDeleted && rev <= conflict.remoteRev) return
+
     if (sameSyncedSet(built.synced, remote)) {
       if (conflicts.has(setId)) await clearConflict(setId)
       await saveBase(setId, { rev, synced: remote })
@@ -929,6 +933,33 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
     const applied = localChanged ? merge.merged : remote
     await fetchRemoteSongs(uid, applied)
     if (user?.uid !== uid) return
+    // The songs can take a while: the set may have been edited, opened or deleted since.
+    const latest = await deps.store.getSession(setId)
+    if (!latest) return
+    if (
+      (waitForOpenSet && openSetId === setId) ||
+      latest.name !== session.name ||
+      JSON.stringify(latest.songs) !== JSON.stringify(session.songs)
+    ) {
+      const rebuilt = await buildLocal(latest)
+      if (!rebuilt.ok) {
+        console.warn(`[account-sync] ${rebuilt.reason}`)
+        return
+      }
+      await applyRemoteVersion(
+        setId,
+        uid,
+        latest,
+        base,
+        rebuilt,
+        remote,
+        rev,
+        updatedAt,
+        waitForOpenSet,
+        openedAt,
+      )
+      return
+    }
     await deps.store.applyRemote(
       toSession(applied, setId, uid, localChanged ? session.updatedAt : updatedAt, openedAt),
     )
@@ -964,9 +995,10 @@ export function createAccountSync(deps: AccountSyncDeps): AccountSync {
         await handleGone(setId, base, false)
         return
       }
-      if (base && snapshot.rev <= base.rev) {
+      // A set deleted here while signed out is still in the account, so it downloads again.
+      if (session && base && snapshot.rev <= base.rev) {
         // An open stamp moves without a new rev; apply it without touching anything else.
-        if (snapshot.rev === base.rev && session && snapshot.openedAt !== undefined) {
+        if (snapshot.rev === base.rev && snapshot.openedAt !== undefined) {
           await deps.store.applyRemoteOpened(setId, snapshot.openedAt)
         }
         return
