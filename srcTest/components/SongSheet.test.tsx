@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, cleanup } from '@testing-library/react'
+import { render, cleanup, fireEvent, screen } from '@testing-library/react'
 import SongSheet from '../../src/components/SongSheet'
 import type { Section } from '../../src/types/song'
 
@@ -91,5 +91,21 @@ describe('SongSheet title block', () => {
     const { container } = render(<SongSheet sections={sections} columns={3} />)
     const firstColumn = container.querySelector('.song-sheet-grid > div')
     expect(firstColumn?.firstElementChild?.className).toContain('section-block')
+  })
+})
+
+describe('SongSheet section rename', () => {
+  it('drops the new name when ✕ is pressed', () => {
+    const onRename = vi.fn()
+    render(<SongSheet sections={sections} columns={1} onRenameSection={onRename} />)
+    fireEvent.click(screen.getByText('Verse 1'))
+    const field = screen.getByRole('textbox')
+    fireEvent.change(field, { target: { value: 'Wrong name' } })
+    const cancel = screen.getByRole('button', { name: '✕' })
+    // A browser moves focus on mousedown unless the page prevents it.
+    if (fireEvent.mouseDown(cancel)) fireEvent.blur(field)
+    fireEvent.click(cancel)
+    expect(onRename).not.toHaveBeenCalled()
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 })

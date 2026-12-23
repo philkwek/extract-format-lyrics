@@ -600,6 +600,8 @@ export default function SongSheet({
                         </button>
                         <button
                           type="button"
+                          // Keeps focus in the field: losing it saves the name.
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={(e) => {
                             e.stopPropagation()
                             handleCancelRenameSection()
