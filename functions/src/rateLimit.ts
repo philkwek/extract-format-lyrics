@@ -138,6 +138,14 @@ export class RateLimiterAndCircuitBreaker {
 
 export const rateLimiter = new RateLimiterAndCircuitBreaker()
 
+/** Going live uploads up to 30 songs at once, which must not use up the limit for searches. */
+export const liveUploadLimiter = new RateLimiterAndCircuitBreaker({
+  perMinute: 120,
+  perDay: 1200,
+  consecutiveFailuresToPause: 3,
+  pauseDurationSeconds: 10 * 60,
+})
+
 /**
  * Instance-wide per-host concurrency gate. A per-request limit alone is not a
  * global limit when several API requests run concurrently in one instance.

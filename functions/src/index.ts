@@ -8,7 +8,7 @@ import { handleCors, sendJsonError } from './limits.js'
 import { checkUrl, validateUrls, MAX_URLS_PER_REQUEST } from './urls.js'
 import { scrapeUrls, type ScrapeResult } from './scrapePool.js'
 import { loadOfficialSimplification } from './chartSimplification.js'
-import { rateLimiter } from './rateLimit.js'
+import { liveUploadLimiter, rateLimiter } from './rateLimit.js'
 import { BoundedMap } from './boundedMap.js'
 import { clientIpFromRequest } from './clientIp.js'
 import { ultimateGuitarSearchAdapter } from './search/ultimateGuitarSearch.js'
@@ -80,8 +80,8 @@ function secretFromRequest(req: Request): string {
 }
 
 /** Sends 429 and returns true when the caller is over the limit. */
-function rejectIfLimited(req: Request, res: Response): boolean {
-  const limitCheck = rateLimiter.checkIp(clientIpFromRequest(req))
+function rejectIfLimited(req: Request, res: Response, limiter = rateLimiter): boolean {
+  const limitCheck = limiter.checkIp(clientIpFromRequest(req))
   if (limitCheck.allowed) return false
   res.setHeader('Retry-After', String(limitCheck.retryAfterSeconds ?? 60))
   sendJsonError(
@@ -634,7 +634,7 @@ export const api = onRequest(async (req, res) => {
     }
 
     if (songHash && req.method === 'PUT') {
-      if (rejectIfLimited(req, res)) return
+      if (rejectIfLimited(req, res, liveUploadLimiter)) return
       if (rejectLiveWrite(LIVE_SET_MAX_CONTENT_BYTES + 1024)) return
       try {
         const result = await liveSetStore.putSong(id, songHash, req.body?.content)

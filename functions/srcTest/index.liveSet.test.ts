@@ -47,6 +47,15 @@ async function call(
 }
 const songPath = `/api/live-set/${id}/song/${hash}`
 
+it('uploads a full set without using up the limit for searches', async () => {
+  m.putSong.mockResolvedValue({ created: true, expiresAt: new Date() })
+  const headers = { ...auth, 'x-forwarded-for': '198.51.100.44' }
+  for (let i = 0; i < 60; i++) {
+    const { res } = await call('PUT', { path: songPath, headers, body: { content: {} } })
+    expect(res.status).toHaveBeenCalledWith(200)
+  }
+})
+
 describe('live-set manifest routes', () => {
   beforeEach(() => Object.values(m).forEach((fn) => fn.mockReset()))
 
