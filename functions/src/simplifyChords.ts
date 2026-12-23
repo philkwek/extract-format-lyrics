@@ -23,7 +23,7 @@ export function classifyChordQuality(quality: string): SimplifiedChordQuality | 
   }
 
   // Explicit major prefixes (maj, M) must be checked before 'm'
-  if (/^maj/i.test(quality) || /^M(?![a-z])/.test(quality)) {
+  if (/^(?:maj|ma(?!dd)|Δ|alt)/i.test(quality) || /^M(?![a-z])/.test(quality)) {
     return 'major'
   }
 

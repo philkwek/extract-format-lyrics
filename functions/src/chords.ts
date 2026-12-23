@@ -23,10 +23,10 @@ export function noteToIndex(note: string): number | null {
   return (base + acc + 12) % 12
 }
 
-// Quality: sequence of known chord-modifier tokens (e.g. m, maj7, sus4, add9, b5, #9, 13, (b9), dim, aug, +, °, ø, -).
-const QUALITY = /^(?:maj|min|dim|aug|sus|add|no|m|M|[+\-°ø]|\d+|[#b]\d+|\([^)]*\))*$/
+// Quality: sequence of known chord-modifier tokens (e.g. m, maj7, sus4, add9, b5, #9, 13, 6/9, (b9), dim, aug, alt, Δ, +, °, ø, -).
+const QUALITY = /^(?:maj|ma|min|mi|dim|aug|sus|add|alt|no|m|M|[+\-°øΔ]|6\/9|\d+|[#b]\d+|\([^)]*\))*$/
 
-const CHORD = /^([A-G][#b♯♭]?)([^/\s]*)(?:\/([A-G][#b♯♭]?))?$/
+const CHORD = /^([A-G][#b♯♭]?)((?:6\/9|[^/\s])*)(?:\/([A-G][#b♯♭]?))?$/
 
 /** Parses a chord symbol such as "F#m7b5/C". Returns null if the token is not a chord. */
 export function parseChord(token: string): ParsedChord | null {
@@ -48,11 +48,28 @@ export function isChord(token: string): boolean {
   return parseChord(token) !== null
 }
 
+const blank = (text: string) => ' '.repeat(text.length)
+
+/**
+ * Blanks out what charts write around chords: bar lines, stars, brackets around optional chords
+ * and cues such as "(To Chorus)". Same length, so every chord keeps its position.
+ */
+export function chordText(line: string): string {
+  return line
+    .replace(/[|:]/g, ' ')
+    .replace(/(^|\s)\(([^()]*)\)(?=\s|$)/g, (group, before: string, inner: string) =>
+      inner.trim() && inner.trim().split(/\s+/).every(isChord)
+        ? `${before} ${inner} `
+        : blank(group),
+    )
+    .replace(/\*+(?=\s|$)/g, blank)
+}
+
 /** True if the line consists solely of chord tokens (ignoring bars / separators). */
 export function isChordLine(line: string): boolean {
-  const tokens = line
+  const tokens = chordText(line)
     .split(/\s+/)
-    .filter((t) => t && !/^[|:\-.x\d]+$/i.test(t) && !/^\(?x\d+\)?$/i.test(t))
+    .filter((t) => t && !/^[-.x\d/]+$/i.test(t))
   if (tokens.length === 0) return false
   const chordCount = tokens.filter(isChord).length
   return chordCount / tokens.length >= 0.6

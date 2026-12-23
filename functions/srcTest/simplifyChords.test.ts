@@ -234,3 +234,11 @@ describe('simplifySections', () => {
     expect(sections).toEqual(plainSections)
   })
 })
+
+describe('short major and minor spellings', () => {
+  it('reads ma7 as major and madd9 as minor', () => {
+    expect(simplifyChord('Cma7').simplified).toBe('C')
+    expect(simplifyChord('Cmi7').simplified).toBe('Cm')
+    expect(simplifyChord('Cmadd9').simplified).toBe('Cm')
+  })
+})

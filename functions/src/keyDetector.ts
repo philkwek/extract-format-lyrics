@@ -76,7 +76,7 @@ interface DetectedChordOccurrence extends Harmony {
 
 // Keep detection vocabulary separate from the user-facing chord simplifier.
 function detectionQuality(quality: string): DetectionQuality | null {
-  if (/^(?:dim|°|ø)/i.test(quality) || /^(?:m(?!aj)|min|-).*?(?:b5|♭5)/i.test(quality)) return 'diminished'
+  if (/^(?:dim|°|ø)/i.test(quality) || /^(?:m(?!a(?!dd))|-).*?(?:b5|♭5)/i.test(quality)) return 'diminished'
   if (/^(?:aug|\+)/i.test(quality)) return 'augmented'
   if (/sus|no3/i.test(quality) || quality === '5') return 'thirdless'
   return classifyChordQuality(quality)

@@ -25,6 +25,14 @@ describe('parseChord', () => {
     expect(parseChord('G/B')).toMatchObject({ root: 7, bass: 11 })
   })
 
+  it('parses 6/9, ma7, mi7, alt and triangle chords', () => {
+    expect(parseChord('C6/9/E')).toMatchObject({ quality: '6/9', bassName: 'E' })
+    for (const chord of ['C6/9', 'Fma7', 'Dmi7', 'G7alt', 'BbΔ7']) {
+      expect(parseChord(chord), chord).not.toBeNull()
+    }
+    expect(parseChord('C/9')).toBeNull()
+  })
+
   it('rejects words and other non-chords', () => {
     for (const t of ['Hello', 'Amazing', 'Chorus', 'Gone', 'a', '', 'Em7x', 'Bad']) {
       expect(isChord(t)).toBe(false)
