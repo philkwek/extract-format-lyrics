@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import SessionPage from '../../src/pages/SessionPage'
 import { ChromeVisibilityContext } from '../../src/lib/chromeVisibility'
-import { sessionStore } from '../../src/lib/sessionStore'
+import { sessionStore, type Session } from '../../src/lib/sessionStore'
 import { simplifyApi } from '../../src/lib/api'
 import { songCache } from '../../src/lib/songCache'
 import { loadSetLinkPreview, savePreviewAsNew } from '../../src/lib/setLinkImport'
@@ -2036,5 +2036,153 @@ describe('SessionPage restore original confirmation', () => {
     })
     const saved = vi.mocked(sessionStore.updateSession).mock.calls.at(-1)![0]
     expect(saved.songs[0].customSections).toBeUndefined()
+  })
+})
+
+describe('SessionPage with several songs', () => {
+  const makeSong = (n: number) => ({
+    ...fixtures.song,
+    id: `song-${n}`,
+    title: `Song ${n}`,
+    sourceUrl: `https://example.test/${n}`,
+    simplifiedSections: undefined,
+    sections: ['A', 'B', 'C'].map((name, i) => ({
+      type: 'Verse',
+      label: `${name}${n}`,
+      lines: [
+        {
+          kind: 'lyric',
+          text: 'alpha beta gamma delta',
+          chords: [{ chord: ['C', 'D', 'E'][n] + (i || ''), pos: 0 }],
+        },
+      ],
+    })),
+  })
+  const songs = [0, 1, 2].map(makeSong)
+  let saved: Session
+
+  beforeEach(() => {
+    window.scrollTo = vi.fn()
+    saved = {
+      id: 'session-1',
+      createdAt: 0,
+      name: 'Set',
+      songs: songs.map((s, i) => ({ entryId: `e${i}`, url: s.sourceUrl, title: s.title })),
+    }
+    vi.mocked(sessionStore.getSession).mockImplementation(async () => structuredClone(saved))
+    vi.mocked(sessionStore.updateSession).mockImplementation(async (session, change) => {
+      saved = structuredClone(change ? change(saved) : session)
+      return structuredClone(saved)
+    })
+    vi.mocked(songCache.getSong).mockImplementation(
+      async (url) => structuredClone(songs.find((s) => s.sourceUrl === url)) as never,
+    )
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.mocked(sessionStore.getSession).mockImplementation(async () => fixtures.session)
+    vi.mocked(sessionStore.updateSession).mockReset()
+    vi.mocked(songCache.getSong).mockImplementation(async () => fixtures.song as never)
+  })
+
+  function BackButton() {
+    const navigate = useNavigate()
+    return (
+      <button type="button" onClick={() => navigate(-1)}>
+        Browser back
+      </button>
+    )
+  }
+
+  async function open(song = 0) {
+    render(
+      <MemoryRouter initialEntries={[`/session/session-1?song=${song}`]}>
+        <BackButton />
+        <Routes>
+          <Route path="/session/:sessionId" element={<SessionPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByRole('heading', { name: `Song ${song}` })
+  }
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+  const selectedTab = () =>
+    screen.getAllByRole('tab').find((tab) => tab.getAttribute('aria-selected') === 'true')!
+      .textContent
+  const labels = (entry: number) => saved.songs[entry].customSections?.map((s) => s.label)
+
+  it('stays on the open song when a removed song comes back', async () => {
+    await open(2)
+    press('Remove Song 0')
+    press('Remove')
+    expect(selectedTab()).toContain('Song 2')
+    press('Undo')
+    expect(selectedTab()).toContain('Song 2')
+  })
+
+  it('drops an unsaved chord move when its song is removed', async () => {
+    await open()
+    press(/edit chords/i)
+    fireEvent.click(screen.getByText('C'))
+    press('Edit position')
+    expect(screen.getByRole('region', { name: 'Chord position adjustment' })).toBeTruthy()
+    press('Remove Song 0')
+    press('Remove')
+    expect(selectedTab()).toContain('Song 1')
+    expect(screen.queryByRole('region', { name: 'Chord position adjustment' })).toBeNull()
+  })
+
+  it('closes the chord editor when the browser goes back to another song', async () => {
+    await open()
+    fireEvent.click(screen.getAllByRole('tab')[1])
+    press(/edit chords/i)
+    fireEvent.click(screen.getByText('D'))
+    expect(screen.getByRole('dialog', { name: 'Edit chord' })).toBeTruthy()
+    fireEvent.click(screen.getByText('Browser back'))
+    await waitFor(() => expect(selectedTab()).toContain('Song 0'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit chord' })).toBeNull())
+  })
+
+  it('removes one section when Remove is pressed twice', async () => {
+    await open()
+    press(/edit chords/i)
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByTitle('Delete A0'))
+    const remove = screen.getByRole('button', { name: 'Remove' })
+    fireEvent.click(remove)
+    fireEvent.click(remove)
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+    expect(labels(0)).toEqual(['B0', 'C0'])
+  })
+
+  it('keeps every section after Restore, even one waiting to be removed', async () => {
+    await open()
+    press(/edit chords/i)
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByTitle('Delete B0'))
+    press('Remove')
+    press(/^restore$/i)
+    press('Restore original')
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+    expect(labels(0) ?? ['A0', 'B0', 'C0']).toEqual(['A0', 'B0', 'C0'])
+  })
+
+  it('starts in the chord field and saves nothing when the chord is unchanged', async () => {
+    await open()
+    press(/edit chords/i)
+    fireEvent.click(screen.getByText('C'))
+    const field = screen.getByPlaceholderText(/Chord \(e\.g/)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(document.activeElement).toBe(field)
+    press('Save')
+    await act(async () => {})
+    expect(sessionStore.updateSession).not.toHaveBeenCalled()
+  })
+
+  it('leaves Enter on a remove button to that button', async () => {
+    await open()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Remove Song 1' }), { key: 'Enter' })
+    expect(selectedTab()).toContain('Song 0')
   })
 })

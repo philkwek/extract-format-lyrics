@@ -28,6 +28,8 @@ export function useModalFocus(
     document.body.style.overflow = 'hidden'
 
     const frame = window.requestAnimationFrame(() => {
+      // The dialog's own content may have picked a better starting point.
+      if (panelRef.current?.contains(document.activeElement)) return
       panelRef.current?.querySelector<HTMLElement>(focusableSelector)?.focus()
     })
 

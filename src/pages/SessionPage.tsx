@@ -479,6 +479,15 @@ export default function SessionPage() {
     songsData.get(item.entryId || item.url) ??
     (isRemovedItem(item) ? removedByHost?.song : undefined)
   const currentSong = currentItem ? songForItem(currentItem) : null
+  // Unsaved chord and section edits point at lines of one song, so they end when it changes.
+  const editKey = currentItem?.entryId || currentItem?.url || null
+  const [lastEditKey, setLastEditKey] = useState(editKey)
+  if (editKey !== lastEditKey) {
+    setLastEditKey(editKey)
+    setPositioningChord(null)
+    setPendingSectionDelete(null)
+    setConfirmingRestore(false)
+  }
   const presenterSessionId = session?.id ?? null
   // Matches the entryId the lyrics link publishes (see extractSongLyrics).
   const currentEntryId = currentItem?.entryId || currentSong?.id || null
@@ -678,15 +687,28 @@ export default function SessionPage() {
     }
   }, [hostChanges, shownSongs, activeIndex])
 
+  const handleUndoRemoval = () => {
+    undoRemoval()
+    // The returning song shifts the later ones, so stay on the song that is on screen.
+    const index = session?.songs.findIndex((item) => item.entryId === currentItem?.entryId) ?? -1
+    if (pendingSongRemoval && index >= 0 && index !== activeIndex) {
+      setSearchParams({ song: index.toString() }, { replace: true })
+    }
+  }
+  const undoRemovalRef = useRef(handleUndoRemoval)
+  useEffect(() => {
+    undoRemovalRef.current = handleUndoRemoval
+  })
+
   const undoNote = useMemo<ChangeNote | null>(
     () =>
       pendingRemoval
         ? {
             text: pendingRemoval.kind === 'song' ? 'Song removed' : 'Section removed',
-            action: { label: 'Undo', run: undoRemoval },
+            action: { label: 'Undo', run: () => undoRemovalRef.current() },
           }
         : null,
-    [pendingRemoval, undoRemoval],
+    [pendingRemoval],
   )
 
   const undoKey = pendingRemoval
@@ -1010,8 +1032,12 @@ export default function SessionPage() {
     }
   }, [activeIndex, isFullScreen])
 
+  // A dialog's button can still be clicked while it animates out, so each request runs once.
+  const confirmedRequestRef = useRef<object | null>(null)
+
   const confirmRemoveSong = () => {
-    if (!pendingRemove) return
+    if (!pendingRemove || confirmedRequestRef.current === pendingRemove) return
+    confirmedRequestRef.current = pendingRemove
     const { entryId, title } = pendingRemove
     const removedIndex = shownSongs.findIndex((item) => item.entryId === entryId)
     const remaining = shownSongs.filter((item) => item.entryId !== entryId).length
@@ -1100,9 +1126,9 @@ export default function SessionPage() {
     if (updatedSession) {
       setSession(updatedSession)
       if (currentActiveEntryId) {
-        const newActiveIndex = updatedSession.songs.findIndex(
-          (s) => s.entryId === currentActiveEntryId,
-        )
+        const newActiveIndex = updatedSession.songs
+          .filter((s) => s.entryId !== pendingSongRemoval?.entryId)
+          .findIndex((s) => s.entryId === currentActiveEntryId)
         if (newActiveIndex >= 0 && newActiveIndex !== activeIndex) {
           setSearchParams({ song: newActiveIndex.toString() })
         }
@@ -1154,6 +1180,8 @@ export default function SessionPage() {
 
   const confirmDeleteSection = () => {
     if (!pendingSectionDelete || !currentItem || !currentSong) return
+    if (confirmedRequestRef.current === pendingSectionDelete) return
+    confirmedRequestRef.current = pendingSectionDelete
     const resolvedIndex = baseSections.indexOf(pendingSectionDelete.section)
     const currentBaseIndex = resolvedIndex >= 0 ? resolvedIndex : pendingSectionDelete.index
     // Starting a new removal flushes any pending one first, shifting later indices down by 1.
@@ -1236,6 +1264,16 @@ export default function SessionPage() {
   ) => {
     if (!currentSong || !session) return
     const targetIndex = toBaseSectionIndex(sectionIndex)
+
+    // Saving an unchanged chord must not respell the original through a transposed key.
+    const shownLine = displayedSong?.sections[sectionIndex]?.lines[lineIndex]
+    const shownChord =
+      shownLine?.kind === 'lyric'
+        ? shownLine.chords[chordIndex]?.chord
+        : shownLine?.kind === 'chords-only'
+          ? shownLine.chords[chordIndex]
+          : undefined
+    if (shownChord === newChord) return
 
     // If currently transposed, map edited chord back to original key for base storage
     let baseChord = newChord
@@ -1424,6 +1462,10 @@ export default function SessionPage() {
   const confirmRestoreOriginal = async () => {
     setConfirmingRestore(false)
     if (!currentSong || !session) return
+    // Restoring brings the section back, so its removal must not run afterwards.
+    if (pendingSectionRemoval && pendingSectionRemoval.entryId === currentItem?.entryId) {
+      undoRemoval()
+    }
 
     const cached = await songCache.getSong(currentSong.sourceUrl)
     const orig = cached || originalSongs.get(currentItem?.entryId || currentSong.sourceUrl)
@@ -2085,6 +2127,8 @@ export default function SessionPage() {
                 onDragEnd={handleTabDragEnd}
                 onClick={() => selectSong(idx)}
                 onKeyDown={(e) => {
+                  // Keys pressed on the remove button belong to it.
+                  if (e.target !== e.currentTarget) return
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
                     selectSong(idx)
@@ -2326,6 +2370,7 @@ export default function SessionPage() {
               ) : (
                 <div className="pt-1">
                   <SongSheet
+                    key={currentItem.entryId || currentItem.url}
                     sections={displayedSections}
                     fontSizePx={prefs.fontSizePx}
                     columns={prefs.columns}
