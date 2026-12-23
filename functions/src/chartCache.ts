@@ -1,11 +1,10 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { BoundedMap } from './boundedMap.js'
+import { CHART_CACHE_VERSION } from './chartVersion.js'
 import { database, documentId, ttlAt, withoutUndefined } from './firestore.js'
 import type { Song } from './types.js'
 import { canonicalChartUrl, checkUrl } from './urls.js'
 
-/** Bump when the normalized Song schema or adapter output changes. */
-export const CHART_CACHE_VERSION = 'chart-v5'
 export const CHART_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 export const CHART_ALIAS_TTL_MS = 24 * 60 * 60 * 1000
 export const CHART_CACHE_MAX_ENTRIES = 50
@@ -107,6 +106,7 @@ export function toSourceSong(song: Song): Song {
     ...(song.simplifiedFlow ? { simplifiedFlow: song.simplifiedFlow } : {}),
     ...(song.simplifiedSource ? { simplifiedSource: song.simplifiedSource } : {}),
     ...(song.simplificationPending ? { simplificationPending: song.simplificationPending } : {}),
+    ...(song.parserVersion ? { parserVersion: song.parserVersion } : {}),
   }
 }
 

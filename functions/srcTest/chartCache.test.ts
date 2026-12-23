@@ -8,6 +8,7 @@ import {
   type ChartCacheStore,
 } from '../src/chartCache.js'
 import { loadSourceChart } from '../src/chartLoader.js'
+import { CHART_CACHE_VERSION } from '../src/chartVersion.js'
 import type { Song } from '../src/types.js'
 
 function song(sourceUrl = 'https://pnwchords.com/good-grace'): Song {
@@ -155,6 +156,9 @@ describe('loadSourceChart', () => {
 
     const cached = await loadSourceChart(url, { cache, fetchFn })
     expect(cached.id).toBe(a.id)
+    // The browser uses the stamp to find saved songs an older parser read.
+    expect(a.parserVersion).toBe(CHART_CACHE_VERSION)
+    expect(cached.parserVersion).toBe(CHART_CACHE_VERSION)
     expect(fetchFn).toHaveBeenCalledTimes(1)
   })
 })

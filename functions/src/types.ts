@@ -57,6 +57,8 @@ export interface Song {
   simplifiedSource?: 'official' | 'algorithmic'
   /** True when the site advertises an official simplified chart that is not loaded yet. */
   simplificationPending?: boolean
+  /** `CHART_CACHE_VERSION` of the parser that read this chart; absent on older songs and uploads. */
+  parserVersion?: string
 }
 
 /** A song plus all per-set state needed to reproduce a shared set exactly. */

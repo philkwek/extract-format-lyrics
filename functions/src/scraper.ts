@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Song } from './types.js'
+import { CHART_CACHE_VERSION } from './chartVersion.js'
 import { siteForHost } from './urls.js'
 import { safeFetchHtml } from './safeFetch.js'
 import { normalizeSongText, deduplicateSongSections, inferKeyFromChords } from './normalizer.js'
@@ -135,5 +136,6 @@ export async function scrapeSingleUrl(
     simplifiedFlow,
     simplifiedSource,
     simplificationPending: simplificationPending || undefined,
+    parserVersion: CHART_CACHE_VERSION,
   }
 }

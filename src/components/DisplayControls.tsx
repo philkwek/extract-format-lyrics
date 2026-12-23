@@ -1,5 +1,13 @@
 import type { CSSProperties } from 'react'
-import { AlertTriangle, Pencil, RotateCcw, Scan, WandSparkles, WrapText } from 'lucide-react'
+import {
+  AlertTriangle,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  Scan,
+  WandSparkles,
+  WrapText,
+} from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { resolvePadKey, type PadKey } from '../lib/ambientPadPlayer'
 import { fitCaption } from '../lib/plural'
@@ -23,6 +31,8 @@ interface DisplayControlsProps {
   canSimplify?: boolean
   simplifiedSource?: 'official' | 'algorithmic'
   onRestoreOriginal?: () => void
+  onUpdateChart?: () => void
+  isUpdatingChart?: boolean
   isEditingChords?: boolean
   onToggleEditChords?: () => void
   hasLyricOverflow?: boolean
@@ -52,6 +62,8 @@ export default function DisplayControls({
   canSimplify,
   simplifiedSource,
   onRestoreOriginal,
+  onUpdateChart,
+  isUpdatingChart,
   isEditingChords,
   onToggleEditChords,
   hasLyricOverflow,
@@ -83,7 +95,8 @@ export default function DisplayControls({
   const showRightGroup =
     (!isFullScreen && Boolean(onSelectKey)) ||
     (showPads && onTogglePad && Boolean(onChangePadKeyMode || canPlayPad || isPadPlaying)) ||
-    (!isFullScreen && Boolean(canSimplify || onToggleEditChords || onRestoreOriginal))
+    (!isFullScreen &&
+      Boolean(canSimplify || onToggleEditChords || onRestoreOriginal || onUpdateChart))
 
   const handleColumnChange = (column: SheetColumns) => {
     onChangePrefs({
@@ -282,6 +295,18 @@ export default function DisplayControls({
                 title="Restore original chords and sections"
               >
                 Restore
+              </Button>
+            )}
+            {!isFullScreen && onUpdateChart && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<RefreshCw size={14} />}
+                loading={isUpdatingChart}
+                onClick={onUpdateChart}
+                title="Get the latest version of this chart from its website"
+              >
+                Update chart
               </Button>
             )}
           </div>

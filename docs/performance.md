@@ -71,6 +71,7 @@ HTTP caching matches freshness: complete responses advertise only the remaining 
 5. The backend validates every URL, then fills a continuously running two-worker queue. A finished song immediately starts the next queued URL. Results keep input order.
 6. Each scrape checks the shared source-chart cache, then fetches/parses/normalises only on a miss.
 7. Successful songs are saved to IndexedDB with an alias from the requested URL to the final URL.
+8. Each song carries the `parserVersion` that read it. When a set opens online, website songs with an older or missing version are read again in the background (`src/lib/songRefresh.ts`). A failed read keeps the saved copy, and songs with edits wait for **Update chart**. Bumping `CHART_CACHE_VERSION` in `functions/src/chartVersion.ts` starts this.
 
 ### Backend source-chart cache
 

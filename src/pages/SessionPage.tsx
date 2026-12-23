@@ -32,6 +32,12 @@ import {
   type SessionSongItem,
 } from '../lib/sessionStore'
 import { songCache } from '../lib/songCache'
+import {
+  hasSectionEdits,
+  isOutdatedSong,
+  refreshSongs,
+  type RefreshOutcome,
+} from '../lib/songRefresh'
 import { classes } from '../lib/classes'
 import { ensureLiveShareFresh } from '../lib/liveShareSync'
 import { ensureSetLinkFresh } from '../lib/setLinkSync'
@@ -200,6 +206,12 @@ export default function SessionPage() {
   const [savingPreview, setSavingPreview] = useState(false)
   const [confirmingUpdate, setConfirmingUpdate] = useState(false)
   const [confirmingRestore, setConfirmingRestore] = useState(false)
+  const [confirmingChartUpdate, setConfirmingChartUpdate] = useState(false)
+  const [updatingChart, setUpdatingChart] = useState(false)
+  /** Outdated charts left alone because a set has edits or a key that depends on them. */
+  const [waitingCharts, setWaitingCharts] = useState<ReadonlySet<string>>(new Set())
+  const refreshAttempts = useRef<Set<string>>(new Set())
+  const refreshBusyRef = useRef(false)
   const [pendingRemove, setPendingRemove] = useState<{ entryId: string; title: string } | null>(
     null,
   )
@@ -502,6 +514,7 @@ export default function SessionPage() {
     setPositioningChord(null)
     setPendingSectionDelete(null)
     setConfirmingRestore(false)
+    setConfirmingChartUpdate(false)
   }
   const presenterSessionId = session?.id ?? null
   // Matches the entryId the lyrics link publishes (see extractSongLyrics).
@@ -626,6 +639,72 @@ export default function SessionPage() {
       if (!settled) attempts.delete(key)
     }
   }, [simplifyKey, simplifyUrl, simplifyNeeded])
+
+  /** Shows a re-read chart in every place this set uses it, keeping each place's own edits. */
+  const showRefreshedSong = useCallback((song: Song) => {
+    const keys = [...originalSongsRef.current]
+      .filter(([, original]) => original.sourceUrl === song.sourceUrl)
+      .map(([key]) => key)
+    // The new chart may need its official simplified version again.
+    for (const key of keys) simplificationAttempts.current.delete(key)
+    setOriginalSongs((prev) => {
+      const next = new Map(prev)
+      for (const key of keys) next.set(key, song)
+      return next
+    })
+    setSongsData((prev) => {
+      const next = new Map(prev)
+      for (const key of keys) {
+        const item = sessionRef.current?.songs.find((entry) => (entry.entryId || entry.url) === key)
+        if (item) next.set(key, applyItemSections(song, item))
+      }
+      return next
+    })
+  }, [])
+
+  // A followed set shows the host's charts, and a previewed set isn't saved yet.
+  const canRefreshCharts = online && !following && !linkPreview
+  const refreshBusy =
+    isEditingChords ||
+    positioningChord !== null ||
+    pendingRemoval !== null ||
+    syncPending ||
+    syncConflict
+
+  useEffect(() => {
+    refreshBusyRef.current = refreshBusy
+  }, [refreshBusy])
+
+  // Songs saved before a parser improvement are read again once the set is open.
+  useEffect(() => {
+    if (!canRefreshCharts || refreshBusy || !session || loadedSessionId !== session.id) return
+    const attempts = refreshAttempts.current
+    const urls = new Set<string>()
+    for (const item of session.songs) {
+      const original = originalSongs.get(item.entryId || item.url)
+      if (!original || hasSectionEdits(item) || !isOutdatedSong(original)) continue
+      if (!attempts.has(original.sourceUrl)) urls.add(original.sourceUrl)
+    }
+    if (urls.size === 0) return
+    for (const url of urls) attempts.add(url)
+
+    let updated = false
+    const onOutcome = (url: string, outcome: RefreshOutcome) => {
+      if (outcome.status === 'updated') {
+        updated = true
+        showRefreshedSong(outcome.song)
+      } else if (outcome.status === 'needs-ok') {
+        setWaitingCharts((prev) => new Set(prev).add(url))
+      } else if (outcome.status === 'busy') {
+        attempts.delete(url)
+      }
+    }
+    void refreshSongs([...urls], { isBusy: () => refreshBusyRef.current, onOutcome }).then(() => {
+      // Followers should read the same chart as the host.
+      if (updated && sessionRef.current) void ensureLiveShareFresh(sessionRef.current)
+    })
+  }, [canRefreshCharts, refreshBusy, session, loadedSessionId, originalSongs, showRefreshedSong])
+
   const currentKey = currentSong ? currentItem?.targetKey || currentSong.originalKey : null
   const padKeyMode: PadKeyMode = currentItem?.padKeyMode ?? 'match'
   const customPadKey: PadKey =
@@ -1496,6 +1575,49 @@ export default function SessionPage() {
     }
   }
 
+  const currentOriginal = currentItem
+    ? originalSongs.get(currentItem.entryId || currentItem.url)
+    : undefined
+  const currentHasEdits = currentItem ? hasSectionEdits(currentItem) : false
+  const canUpdateChart = Boolean(
+    canRefreshCharts &&
+    currentOriginal &&
+    isOutdatedSong(currentOriginal) &&
+    (currentHasEdits || waitingCharts.has(currentOriginal.sourceUrl)),
+  )
+
+  const handleUpdateChart = async () => {
+    setConfirmingChartUpdate(false)
+    if (!currentItem || !currentOriginal) return
+    const { entryId } = currentItem
+    // The update brings the section back, so its removal must not run afterwards.
+    if (pendingSectionRemoval && pendingSectionRemoval.entryId === entryId) undoRemoval()
+    setPositioningChord(null)
+    setIsEditingChords(false)
+    setUpdatingChart(true)
+    let outcome: RefreshOutcome | undefined
+    await refreshSongs([currentOriginal.sourceUrl], {
+      force: true,
+      onOutcome: (_, result) => {
+        outcome = result
+      },
+    })
+    setUpdatingChart(false)
+    if (outcome?.status !== 'updated') {
+      setPreviewError({ text: 'Couldn\u2019t update the chart. Your copy is unchanged.' })
+      return
+    }
+    await updateSongItem(entryId, (item) => ({
+      ...item,
+      customSections: undefined,
+      customFlow: undefined,
+      customSimplifiedSections: undefined,
+      customSimplifiedFlow: undefined,
+    }))
+    showRefreshedSong(outcome.song)
+    if (sessionRef.current) void ensureLiveShareFresh(sessionRef.current)
+  }
+
   const guardedSelectKey = (key: string) => guard(() => void handleSelectKey(key))
   const guardedResetKey = () => guard(() => void handleResetKey())
   const guardedChangePadKeyMode = (mode: PadKeyMode) =>
@@ -2336,6 +2458,15 @@ export default function SessionPage() {
                           ? () => guard(() => void handleRestoreOriginal())
                           : undefined
                       }
+                      onUpdateChart={
+                        canUpdateChart
+                          ? () =>
+                              currentHasEdits
+                                ? setConfirmingChartUpdate(true)
+                                : void handleUpdateChart()
+                          : undefined
+                      }
+                      isUpdatingChart={updatingChart}
                       isEditingChords={isEditingChords}
                       hasLyricOverflow={hasLyricOverflow}
                       isPadPlaying={padState.isPlaying}
@@ -2514,6 +2645,19 @@ export default function SessionPage() {
         confirmLabel="Restore original"
         destructive
         onConfirm={() => void confirmRestoreOriginal()}
+      />
+      <ConfirmDialog
+        open={confirmingChartUpdate}
+        onClose={() => setConfirmingChartUpdate(false)}
+        title="Update this chart?"
+        description={
+          currentSong
+            ? `Get the latest version of "${currentSong.title}" from its website. Your chord and section edits to this song in this set will be removed. Its key and place in the set stay the same.`
+            : ''
+        }
+        confirmLabel="Update chart"
+        destructive
+        onConfirm={() => void handleUpdateChart()}
       />
       <OverlayDialog
         isOpen={confirmingUpdate}
