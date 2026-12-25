@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,7 +10,9 @@ import {
 } from 'react'
 import type { Section, Line } from '../types/song'
 import ChordKeyboard from './ChordKeyboard'
+import ChordPianoTooltip from './ChordPiano'
 import LyricLine from './sheet/LyricLine'
+import { chordPianoVoicing } from '../lib/chordPiano'
 import {
   allocateColumnWidths,
   getColumnDisplayWidths,
@@ -84,6 +87,7 @@ function renderLine(
     canMergeWithPrevious?: boolean
     /** When set, lyric lines are wrapped to this many character cells. */
     wrapWidthCh?: number
+    chordPiano?: boolean
     onStartSplit?: () => void
     onSplitAt?: (splitAt: number) => void
     onCancelSplit?: () => void
@@ -115,6 +119,7 @@ function renderLine(
         {line.chords.map((chord, cIdx) => (
           <span key={cIdx}>
             <span
+              data-chord={controls?.chordPiano ? chord : undefined}
               onClick={
                 onChordClick
                   ? (e) => {
@@ -164,6 +169,7 @@ function renderLine(
               <LyricLine
                 text={row.text}
                 chords={row.chords}
+                chordPiano={controls?.chordPiano}
                 onChordClick={
                   onChordClick
                     ? (chordIndex, chord) =>
@@ -187,6 +193,7 @@ function renderLine(
         <LyricLine
           text={line.text}
           chords={line.chords}
+          chordPiano={controls?.chordPiano}
           onChordClick={
             onChordClick
               ? (chordIndex, chord) =>
@@ -277,6 +284,18 @@ export default function SongSheet({
     sectionIndex: number
     lineIndex: number
   } | null>(null)
+  const chordPianoEnabled = !isEditingChords && !selectedChord && !onChordSelect
+  const [chordPiano, setChordPiano] = useState<{
+    chord: string
+    rect: DOMRect
+    source: HTMLElement
+  } | null>(null)
+  const [prevChordPianoEnabled, setPrevChordPianoEnabled] = useState(chordPianoEnabled)
+  if (prevChordPianoEnabled !== chordPianoEnabled) {
+    setPrevChordPianoEnabled(chordPianoEnabled)
+    if (!chordPianoEnabled) setChordPiano(null)
+  }
+  const lastPointerTypeRef = useRef<string>('')
   const [availableWidthCh, setAvailableWidthCh] = useState<number | undefined>(undefined)
   // Columns actually drawn side by side; a phone stacks them even when 2-4 are chosen.
   const [renderedColumnCount, setRenderedColumnCount] = useState<number | undefined>(undefined)
@@ -497,12 +516,74 @@ export default function SongSheet({
     setEditingSectionIdx(null)
   }
 
+  const findChordElement = (target: EventTarget | null) =>
+    target instanceof Element ? target.closest<HTMLElement>('[data-chord]') : null
+
+  const showChordPiano = (element: HTMLElement) => {
+    const chord = element.dataset.chord
+    if (!chord || !chordPianoVoicing(chord)) return
+    setChordPiano({ chord, rect: element.getBoundingClientRect(), source: element })
+  }
+
+  const handleChordPointerOver = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!chordPianoEnabled || event.pointerType === 'touch') return
+    const element = findChordElement(event.target)
+    if (element && event.currentTarget.contains(element)) showChordPiano(element)
+  }
+
+  const handleChordPointerOut = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!chordPianoEnabled || event.pointerType === 'touch') return
+    const element = findChordElement(event.target)
+    if (!element) return
+    const nextTarget = event.relatedTarget
+    if (nextTarget instanceof Node && element.contains(nextTarget)) return
+    setChordPiano(null)
+  }
+
+  const handleChordClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!chordPianoEnabled || lastPointerTypeRef.current !== 'touch') return
+    const element = findChordElement(event.target)
+    if (!element) return
+    if (chordPiano?.source === element) setChordPiano(null)
+    else showChordPiano(element)
+  }
+
+  const chordPianoOpen = chordPianoEnabled && chordPiano !== null
+  useEffect(() => {
+    if (!chordPianoOpen) return
+    const close = () => setChordPiano(null)
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (target instanceof Element && target.closest('[data-chord]')) return
+      close()
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+    }
+    document.addEventListener('pointerdown', handlePointerDown, true)
+    document.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true)
+      document.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [chordPianoOpen])
+
   return (
     <div
       ref={sheetRef}
       data-song-sheet
       className="song-sheet select-text"
       style={{ fontSize: `${fontSizePx}px` }}
+      onPointerDownCapture={(event) => {
+        lastPointerTypeRef.current = event.pointerType
+      }}
+      onPointerOver={handleChordPointerOver}
+      onPointerOut={handleChordPointerOut}
+      onClick={handleChordClick}
     >
       <span
         ref={chProbeRef}
@@ -700,6 +781,7 @@ export default function SongSheet({
                           : undefined,
                         line.kind === 'lyric'
                           ? {
+                              chordPiano: chordPianoEnabled,
                               measurementKey: wrapLines ? undefined : `${originalIndex}:${lIdx}`,
                               isOverflowing:
                                 !wrapLines && overflowingLineKeys.has(`${originalIndex}:${lIdx}`),
@@ -737,7 +819,7 @@ export default function SongSheet({
                                     }
                                   : undefined,
                             }
-                          : { wrapWidthCh: columnWrapWidthCh },
+                          : { wrapWidthCh: columnWrapWidthCh, chordPiano: chordPianoEnabled },
                       ),
                     )}
                   </div>
@@ -755,6 +837,10 @@ export default function SongSheet({
           onClick={() => setSplittingLine(null)}
           className="fixed inset-0 z-[35] cursor-default bg-black/20 backdrop-blur-sm"
         />
+      )}
+
+      {chordPianoEnabled && chordPiano && (
+        <ChordPianoTooltip chord={chordPiano.chord} anchor={chordPiano.rect} />
       )}
 
       {/* Custom Musical Keyboard Modal for editing or deleting a chord */}

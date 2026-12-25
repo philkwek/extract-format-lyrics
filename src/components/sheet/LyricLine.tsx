@@ -8,6 +8,8 @@ interface LyricLineProps {
   /** `screen` keeps the app's light/dark colours; `print` is always light paper. */
   tone?: Tone
   onChordClick?: (chordIndex: number, chord: string) => void
+  /** Marks chords as hover/tap targets for the chord piano tooltip. */
+  chordPiano?: boolean
   selectedIndex?: number
   measurementKey?: string
   splitPositions?: number[]
@@ -36,6 +38,7 @@ export default function LyricLine({
   chords,
   tone = 'screen',
   onChordClick,
+  chordPiano,
   selectedIndex,
   measurementKey,
   splitPositions,
@@ -73,6 +76,7 @@ export default function LyricLine({
             <span className={chordTone[tone]} style={c ? { paddingRight: '1ch' } : undefined}>
               {c ? (
                 <span
+                  data-chord={chordPiano && !onChordClick ? c.chord : undefined}
                   onClick={
                     onChordClick
                       ? (e) => {
