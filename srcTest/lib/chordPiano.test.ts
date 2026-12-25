@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chordPianoVoicing } from '../../src/lib/chordPiano'
+import { chordPianoVoicing, pianoKeyboardLayout } from '../../src/lib/chordPiano'
 
 function notes(chord: string) {
   return chordPianoVoicing(chord)?.noteNames
@@ -7,6 +7,14 @@ function notes(chord: string) {
 
 function pitchClasses(chord: string) {
   return chordPianoVoicing(chord)?.notes
+}
+
+function keyboardNotes(chord: string) {
+  const layout = pianoKeyboardLayout(chordPianoVoicing(chord)!)
+  const keys = [...(layout?.whiteKeys ?? []), ...(layout?.blackKeys ?? [])]
+  return (layout?.activeOffsets ?? []).map(
+    (offset) => keys.find((key) => key.offset === offset)?.name,
+  )
 }
 
 describe('chordPianoVoicing', () => {
@@ -46,5 +54,30 @@ describe('chordPianoVoicing', () => {
     expect(chordPianoVoicing('N.C.')).toBeNull()
     expect(chordPianoVoicing('')).toBeNull()
     expect(chordPianoVoicing('hello')).toBeNull()
+  })
+})
+
+describe('pianoKeyboardLayout', () => {
+  it('draws two octaves starting on C or F in root position', () => {
+    const aLayout = pianoKeyboardLayout(chordPianoVoicing('A')!)!
+    expect(aLayout.startName).toBe('F')
+    expect(aLayout.whiteKeys).toHaveLength(15)
+    expect(aLayout.blackKeys).toHaveLength(10)
+    expect(aLayout.activeOffsets).toEqual([4, 8, 11])
+    expect(keyboardNotes('A')).toEqual(['A', 'C#', 'E'])
+
+    const cLayout = pianoKeyboardLayout(chordPianoVoicing('C')!)!
+    expect(cLayout.startName).toBe('C')
+    expect(keyboardNotes('C')).toEqual(['C', 'E', 'G'])
+    expect(keyboardNotes('G')).toEqual(['G', 'B', 'D'])
+    expect(keyboardNotes('Bm7')).toEqual(['B', 'D', 'F#', 'A'])
+    expect(keyboardNotes('Gadd9')).toEqual(['G', 'B', 'D', 'A'])
+  })
+
+  it('places slash basses below the root', () => {
+    expect(keyboardNotes('A/C#')).toEqual(['C#', 'A', 'C#', 'E'])
+    expect(keyboardNotes('C/G')).toEqual(['G', 'C', 'E', 'G'])
+    expect(pianoKeyboardLayout(chordPianoVoicing('A/C#')!)!.startName).toBe('C')
+    expect(pianoKeyboardLayout(chordPianoVoicing('C/G')!)!.startName).toBe('F')
   })
 })

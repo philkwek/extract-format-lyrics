@@ -1,25 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { chordPianoVoicing } from '../lib/chordPiano'
-
-const WHITE_KEYS = [
-  { pc: 0, name: 'C' },
-  { pc: 2, name: 'D' },
-  { pc: 4, name: 'E' },
-  { pc: 5, name: 'F' },
-  { pc: 7, name: 'G' },
-  { pc: 9, name: 'A' },
-  { pc: 11, name: 'B' },
-]
-
-// `boundary` is the gap after this many white keys from the left.
-const BLACK_KEYS = [
-  { pc: 1, name: 'C#', boundary: 1 },
-  { pc: 3, name: 'D#', boundary: 2 },
-  { pc: 6, name: 'F#', boundary: 4 },
-  { pc: 8, name: 'G#', boundary: 5 },
-  { pc: 10, name: 'A#', boundary: 6 },
-]
+import { chordPianoVoicing, pianoKeyboardLayout } from '../lib/chordPiano'
 
 interface ChordPianoTooltipProps {
   chord: string
@@ -28,11 +9,15 @@ interface ChordPianoTooltipProps {
 
 export default function ChordPianoTooltip({ chord, anchor }: ChordPianoTooltipProps) {
   const voicing = useMemo(() => chordPianoVoicing(chord), [chord])
+  const keyboard = useMemo(
+    () => (voicing ? pianoKeyboardLayout(voicing) : null),
+    [voicing],
+  )
   const tooltipRef = useRef<HTMLDivElement | null>(null)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
 
   useLayoutEffect(() => {
-    if (!voicing) return
+    if (!voicing || !keyboard) return
     const element = tooltipRef.current
     if (!element) return
     const { width, height } = element.getBoundingClientRect()
@@ -49,9 +34,10 @@ export default function ChordPianoTooltip({ chord, anchor }: ChordPianoTooltipPr
         ? current
         : { left, top },
     )
-  }, [anchor, voicing])
+  }, [anchor, keyboard, voicing])
 
-  if (!voicing) return null
+  if (!voicing || !keyboard) return null
+  const activeOffsets = new Set(keyboard.activeOffsets)
 
   return createPortal(
     <div
@@ -62,7 +48,7 @@ export default function ChordPianoTooltip({ chord, anchor }: ChordPianoTooltipPr
         top: position?.top ?? 0,
         visibility: position ? 'visible' : 'hidden',
       }}
-      className="border-ui-border bg-ui-surface-raised pointer-events-none fixed z-50 w-[220px] rounded-xl border p-3 shadow-xl select-none"
+      className="border-ui-border bg-ui-surface-raised pointer-events-none fixed z-50 w-[300px] max-w-[calc(100vw-16px)] rounded-xl border p-3 shadow-xl select-none"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-ui-text font-mono text-[13px] leading-none font-bold">{chord}</span>
@@ -73,41 +59,40 @@ export default function ChordPianoTooltip({ chord, anchor }: ChordPianoTooltipPr
       <div
         role="img"
         aria-label={`Piano keys for ${chord}: ${voicing.noteNames.join(', ')}`}
-        className="relative h-[74px] w-full"
+        className="relative h-[78px] w-full"
       >
-        <div className="flex h-full gap-[2px]">
-          {WHITE_KEYS.map(({ pc, name }) => {
-            const active = voicing.notes.includes(pc)
-            const label = active ? (voicing.namesByPitchClass[pc] ?? name) : name
+        <div className="flex h-full">
+          {keyboard.whiteKeys.map((key) => {
+            const active = activeOffsets.has(key.offset)
             return (
               <div
-                key={pc}
+                key={key.offset}
                 aria-hidden="true"
-                className={`flex flex-1 items-end justify-center rounded-b-[5px] border pb-1 font-mono text-[9px] leading-none font-semibold ${
+                className={`flex min-w-0 flex-1 items-end justify-center rounded-b-[4px] border pb-1 font-mono text-[8px] leading-none font-semibold ${
                   active
                     ? 'border-ui-accent-strong bg-ui-accent text-ui-on-accent'
-                    : 'border-neutral-300 bg-white text-neutral-400 dark:border-neutral-500 dark:bg-neutral-600 dark:text-neutral-300'
+                    : 'border-neutral-300 bg-white dark:border-neutral-500 dark:bg-neutral-600'
                 }`}
               >
-                {label}
+                {active ? key.name : ''}
               </div>
             )
           })}
         </div>
-        {BLACK_KEYS.map(({ pc, name, boundary }) => {
-          const active = voicing.notes.includes(pc)
+        {keyboard.blackKeys.map((key) => {
+          const active = activeOffsets.has(key.offset)
           return (
             <div
-              key={pc}
+              key={key.offset}
               aria-hidden="true"
-              style={{ left: `${(boundary / 7) * 100}%` }}
-              className={`absolute top-0 flex h-[58%] w-[8.8%] -translate-x-1/2 items-end justify-center rounded-b-[4px] border pb-[3px] font-mono text-[8px] leading-none font-semibold ${
+              style={{ left: `${key.leftPercent}%` }}
+              className={`absolute top-0 flex h-[58%] w-[4.3%] -translate-x-1/2 items-end justify-center rounded-b-[3px] border pb-[3px] font-mono text-[7px] leading-none font-semibold ${
                 active
                   ? 'border-ui-accent-strong bg-ui-accent text-ui-on-accent'
                   : 'border-neutral-700 bg-neutral-900 dark:border-neutral-500 dark:bg-black'
               }`}
             >
-              {active ? (voicing.namesByPitchClass[pc] ?? name) : ''}
+              {active ? key.name : ''}
             </div>
           )
         })}
