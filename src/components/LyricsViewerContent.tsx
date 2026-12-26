@@ -4,6 +4,7 @@ import type { SharedLyricsSong } from '../types/song'
 import { cleanLyricLine } from '../lib/exportLyrics'
 import { Button, Surface } from './ui'
 import ThemeToggle from './ThemeToggle'
+import SongSwipe from './SongSwipe'
 
 export interface LyricsViewerContentProps {
   songs: SharedLyricsSong[]
@@ -38,6 +39,17 @@ export default function LyricsViewerContent({
   const activeTabRef = useRef<HTMLButtonElement | null>(null)
   const tabListRef = useRef<HTMLDivElement | null>(null)
   const contentContainerRef = useRef<HTMLDivElement | null>(null)
+
+  // While pinch-zoomed, a sideways drag has to pan the page instead of changing song.
+  const [zoomed, setZoomed] = useState(false)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const update = () => setZoomed(viewport.scale > 1.01)
+    update()
+    viewport.addEventListener('resize', update)
+    return () => viewport.removeEventListener('resize', update)
+  }, [])
 
   // Keep selected tab in view within horizontal tab list
   useEffect(() => {
@@ -93,6 +105,46 @@ export default function LyricsViewerContent({
   }
 
   const activeSong = songs.find((s) => s.entryId === activeEntryId) || songs[0]
+  const activeIndex = activeSong ? songs.indexOf(activeSong) : -1
+  const prevSong = songs[activeIndex - 1]
+  const nextSong = songs[activeIndex + 1]
+
+  const renderSong = (song: SharedLyricsSong) => (
+    <>
+      <h2 className="text-2xl font-bold tracking-tight break-words whitespace-normal text-[var(--ui-text)]">
+        {song.title}
+      </h2>
+      {song.sections.length === 0 ? (
+        <Surface elevated className="p-8 text-center text-sm text-[var(--ui-text-muted)]">
+          No lyrics available for this song.
+        </Surface>
+      ) : (
+        <div className="space-y-6">
+          {song.sections.map((section, sIdx) => (
+            <div key={sIdx} className="space-y-2">
+              <div className="text-xs font-bold tracking-wider text-[var(--ui-text-muted)] uppercase">
+                [{section.label}]
+              </div>
+              {section.lines.length === 0 ? (
+                <div className="text-xs text-[var(--ui-text-muted)] italic">Instrumental</div>
+              ) : (
+                <div className="space-y-1">
+                  {section.lines.map((line, lIdx) => (
+                    <p
+                      key={lIdx}
+                      className="text-base leading-relaxed break-words whitespace-pre-wrap text-[var(--ui-text)]"
+                    >
+                      {cleanLyricLine(line) || '\u00A0'}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
 
   return (
     <div className={isModal ? 'w-full min-w-0' : 'mx-auto w-full max-w-3xl min-w-0 space-y-3'}>
@@ -168,63 +220,57 @@ export default function LyricsViewerContent({
       )}
 
       {/* Single-Column Lyrics Display */}
-      <div
-        ref={contentContainerRef}
-        className={isModal ? 'mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6' : 'space-y-6'}
+      <SongSwipe
+        contentKey={activeSong?.entryId ?? ''}
+        enabled={!isModal && !zoomed}
+        swipeOnly
+        canPrev={Boolean(prevSong)}
+        canNext={Boolean(nextSong)}
+        prevTitle={prevSong?.title ?? ''}
+        nextTitle={nextSong?.title ?? ''}
+        onPrev={() => prevSong && handleSelect(prevSong.entryId)}
+        onNext={() => nextSong && handleSelect(nextSong.entryId)}
       >
-        {!activeSong ? (
-          <Surface elevated className="p-8 text-center text-sm text-[var(--ui-text-muted)]">
-            No songs available in this set.
-          </Surface>
-        ) : activeSong.sections.length === 0 ? (
-          <div className="space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight break-words whitespace-normal text-[var(--ui-text)]">
-              {activeSong.title}
-            </h2>
-            <Surface elevated className="p-8 text-center text-sm text-[var(--ui-text-muted)]">
-              No lyrics available for this song.
-            </Surface>
-          </div>
-        ) : (
-          <div
-            id={`lyrics-panel-${activeSong.entryId}`}
-            role="tabpanel"
-            aria-labelledby={`lyrics-tab-${activeSong.entryId}`}
-            className="space-y-6"
-          >
-            <h2 className="text-2xl font-bold tracking-tight break-words whitespace-normal text-[var(--ui-text)]">
-              {activeSong.title}
-            </h2>
-
-            <div className="space-y-6">
-              {activeSong.sections.map((section, sIdx) => (
-                <div key={sIdx} className="space-y-2">
-                  <div className="text-xs font-bold tracking-wider text-[var(--ui-text-muted)] uppercase">
-                    [{section.label}]
-                  </div>
-                  {section.lines.length === 0 ? (
-                    <div className="text-xs text-[var(--ui-text-muted)] italic">Instrumental</div>
-                  ) : (
-                    <div className="space-y-1">
-                      {section.lines.map((line, lIdx) => {
-                        const displayLine = cleanLyricLine(line)
-                        return (
-                          <p
-                            key={lIdx}
-                            className="text-base leading-relaxed break-words whitespace-pre-wrap text-[var(--ui-text)]"
-                          >
-                            {displayLine || '\u00A0'}
-                          </p>
-                        )
-                      })}
-                    </div>
-                  )}
+        {/* The songs either side, so the next one is visible while dragging. */}
+        {!isModal &&
+          [prevSong, nextSong].map(
+            (song, side) =>
+              song && (
+                <div
+                  key={song.entryId}
+                  inert
+                  aria-hidden="true"
+                  className={`absolute inset-x-0 top-0 space-y-6 ${
+                    side === 0 ? '-translate-x-full' : 'translate-x-full'
+                  }`}
+                >
+                  {renderSong(song)}
                 </div>
-              ))}
+              ),
+          )}
+        <div
+          ref={contentContainerRef}
+          // Tall enough that the space under a short song can be swiped too.
+          className={
+            isModal ? 'mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6' : 'min-h-[60dvh] space-y-6'
+          }
+        >
+          {!activeSong ? (
+            <Surface elevated className="p-8 text-center text-sm text-[var(--ui-text-muted)]">
+              No songs available in this set.
+            </Surface>
+          ) : (
+            <div
+              id={`lyrics-panel-${activeSong.entryId}`}
+              role="tabpanel"
+              aria-labelledby={`lyrics-tab-${activeSong.entryId}`}
+              className="space-y-6"
+            >
+              {renderSong(activeSong)}
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      </SongSwipe>
     </div>
   )
 }

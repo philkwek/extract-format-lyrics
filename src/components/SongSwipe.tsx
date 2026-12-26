@@ -39,6 +39,8 @@ interface SongSwipeProps {
   nextTitle: string
   onPrev: () => void
   onNext: () => void
+  /** No arrows or hint, and pinch zoom stays on: for pages with their own song tabs. */
+  swipeOnly?: boolean
   /** The track: pages absolutely positioned at -100%, 0 and +100%. */
   children: ReactNode
 }
@@ -114,6 +116,7 @@ export default function SongSwipe({
   nextTitle,
   onPrev,
   onNext,
+  swipeOnly = false,
   children,
 }: SongSwipeProps) {
   const reduceMotion = Boolean(useReducedMotion())
@@ -147,7 +150,7 @@ export default function SongSwipe({
   }, [enabled, opacity, x])
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || swipeOnly) return
     let count = 0
     try {
       count = Number(localStorage.getItem(HINT_KEY) ?? '0') || 0
@@ -163,7 +166,7 @@ export default function SongSwipe({
     setShowHint(true)
     const timer = window.setTimeout(() => setShowHint(false), HINT_VISIBLE_MS)
     return () => window.clearTimeout(timer)
-  }, [enabled])
+  }, [enabled, swipeOnly])
 
   useEffect(
     () => () => {
@@ -344,7 +347,9 @@ export default function SongSwipe({
   return (
     <div
       ref={rootRef}
-      className="relative flex min-h-0 flex-1 touch-pan-y flex-col overflow-hidden"
+      className={`relative flex min-h-0 flex-1 touch-pan-y flex-col overflow-hidden ${
+        swipeOnly ? 'touch-pinch-zoom' : ''
+      }`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishGesture}
@@ -374,7 +379,7 @@ export default function SongSwipe({
         )}
       </AnimatePresence>
 
-      {canPrev && (
+      {!swipeOnly && canPrev && (
         <div className="fixed top-1/2 left-1 z-20 -mt-[1.375rem]">
           <IconButton
             label={`Previous song: ${prevTitle}`}
@@ -388,7 +393,7 @@ export default function SongSwipe({
         </div>
       )}
 
-      {canNext && (
+      {!swipeOnly && canNext && (
         <div className="fixed top-1/2 right-1 z-20 -mt-[1.375rem]">
           <IconButton
             label={`Next song: ${nextTitle}`}

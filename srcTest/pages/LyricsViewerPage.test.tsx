@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest'
-import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import LyricsViewerPage from '../../src/pages/LyricsViewerPage'
 import * as recentLyricsStore from '../../src/lib/recentLyricsStore'
@@ -193,7 +193,7 @@ describe('LyricsViewerPage', () => {
 
     // Lyrics content for first song
     expect(screen.getByRole('heading', { level: 2, name: 'Way Maker' })).toBeTruthy()
-    expect(screen.getByText('[Verse 1]')).toBeTruthy()
+    expect(within(screen.getByRole('tabpanel')).getByText('[Verse 1]')).toBeTruthy()
     expect(screen.getByText('You are here moving in our midst')).toBeTruthy()
     expect(screen.getByText('Way maker miracle worker')).toBeTruthy()
 
@@ -392,5 +392,71 @@ describe('LyricsViewerPage', () => {
       expect(screen.getByText('Sunday Morning Set')).toBeTruthy()
     })
     expect(document.title).toBe('Shared Lyrics · Sunday Morning Set')
+  })
+})
+
+describe('LyricsViewerPage swipe', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    vi.spyOn(recentLyricsStore, 'getCachedSharedLyrics').mockResolvedValue(undefined)
+    vi.mocked(api.getSharedLyricsApi).mockResolvedValue(mockLyricsData)
+  })
+
+  function swipe(dx: number, dy = 0, pointerType = 'touch') {
+    const target = screen.getByRole('tabpanel')
+    const at = (x: number, y: number) => ({
+      pointerId: 1,
+      pointerType,
+      isPrimary: true,
+      clientX: x,
+      clientY: y,
+    })
+    fireEvent.pointerDown(target, at(500, 300))
+    fireEvent.pointerMove(target, at(500 + dx / 2, 300 + dy / 2))
+    fireEvent.pointerUp(target, at(500 + dx, 300 + dy))
+  }
+
+  const selectedTab = () => screen.getByRole('tab', { selected: true }).textContent
+
+  async function openPage() {
+    renderViewer()
+    await screen.findByRole('tabpanel')
+  }
+
+  it('moves to the next and previous song with a sideways swipe', async () => {
+    await openPage()
+
+    swipe(-600)
+    await waitFor(() => expect(selectedTab()).toContain('Goodness of God'))
+
+    swipe(600)
+    await waitFor(() => expect(selectedTab()).toContain('Way Maker'))
+  })
+
+  it('stays on the song for a vertical scroll, a mouse drag or a swipe past the first', async () => {
+    await openPage()
+
+    swipe(-600, 700)
+    swipe(-600, 0, 'mouse')
+    swipe(600)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+
+    expect(selectedTab()).toContain('Way Maker')
+  })
+
+  it('lays the neighbouring song out beside the current one, hidden from screen readers', async () => {
+    await openPage()
+
+    const neighbour = screen.getByText('Goodness of God', { selector: 'h2' }).parentElement
+    expect(neighbour?.getAttribute('aria-hidden')).toBe('true')
+    expect(neighbour?.hasAttribute('inert')).toBe(true)
+  })
+
+  it('shows no edge arrows over the lyrics', async () => {
+    await openPage()
+
+    expect(screen.queryByRole('button', { name: /next song/i })).toBeNull()
+    expect(localStorage.getItem('sets_swipe_hint_count')).toBeNull()
   })
 })
