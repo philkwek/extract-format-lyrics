@@ -61,14 +61,19 @@ function renderSwipe({
 }
 
 describe('decideSwipe', () => {
-  it('commits a drag past a third of the width', () => {
+  it('commits a long drag', () => {
     expect(decideSwipe(-400, 0, 900, true, true)).toBe('next')
     expect(decideSwipe(400, 0, 900, true, true)).toBe('prev')
   })
 
   it('stays put below the distance threshold', () => {
-    expect(decideSwipe(-200, 0, 900, true, true)).toBe('cancel')
-    expect(decideSwipe(200, 0, 900, true, true)).toBe('cancel')
+    expect(decideSwipe(-120, 0, 900, true, true)).toBe('cancel')
+    expect(decideSwipe(120, 0, 900, true, true)).toBe('cancel')
+  })
+
+  it('never asks for more than a 150px drag on a wide screen', () => {
+    expect(decideSwipe(-160, 0, 900, true, true)).toBe('next')
+    expect(decideSwipe(160, 0, 900, true, true)).toBe('prev')
   })
 
   it('commits a quick flick even below the distance threshold', () => {
@@ -243,5 +248,51 @@ describe('SongSwipe track', () => {
     )
 
     await waitFor(() => expect(trackOffset(track)).toBe(0))
+  })
+})
+
+function touch(type: string, x: number, y: number) {
+  const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
+  Object.defineProperties(event, {
+    pointerType: { value: 'touch' },
+    pointerId: { value: 1 },
+    isPrimary: { value: true },
+  })
+  fireEvent(screen.getByText('Sheet body'), event)
+}
+
+describe('SongSwipe touch', () => {
+  it('changes the song at once when a touch lands mid-slide', () => {
+    const { onNext } = renderSwipe()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next song: Lantern Song' }))
+    touch('pointerdown', 200, 300)
+    touch('pointerup', 200, 300)
+
+    expect(onNext).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts a swipe that starts slightly downward', async () => {
+    const { onNext } = renderSwipe()
+
+    touch('pointerdown', 320, 500)
+    touch('pointermove', 314, 511)
+    touch('pointermove', 60, 511)
+    touch('pointerup', 60, 511)
+
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1), { timeout: 2000 })
+  })
+
+  it('leaves a vertical scroll alone', () => {
+    const { onNext, onPrev } = renderSwipe()
+
+    touch('pointerdown', 320, 500)
+    touch('pointermove', 316, 470)
+    touch('pointermove', 60, 470)
+    touch('pointerup', 60, 470)
+    touch('pointerdown', 200, 300)
+
+    expect(onNext).not.toHaveBeenCalled()
+    expect(onPrev).not.toHaveBeenCalled()
   })
 })

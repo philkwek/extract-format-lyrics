@@ -13,7 +13,9 @@ import { IconButton } from './ui'
 
 export type SwipeDecision = 'prev' | 'next' | 'cancel'
 
-/** Commit a swipe past a third of the sheet, or a quick flick in the same direction. */
+const MAX_SWIPE_PX = 150
+
+/** Commit a swipe past a third of the sheet (150px at most), or a quick flick in the same direction. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function decideSwipe(
   offsetX: number,
@@ -23,7 +25,7 @@ export function decideSwipe(
   canNext: boolean,
 ): SwipeDecision {
   if (width <= 0) return 'cancel'
-  const distance = width / 3
+  const distance = Math.min(width / 3, MAX_SWIPE_PX)
   if (offsetX < 0 && canNext && (Math.abs(offsetX) > distance || velocityX < -500)) return 'next'
   if (offsetX > 0 && canPrev && (offsetX > distance || velocityX > 500)) return 'prev'
   return 'cancel'
@@ -58,6 +60,8 @@ const HINT_KEY = 'sets_swipe_hint_count'
 const HINT_LIMIT = 3
 const HINT_VISIBLE_MS = 2500
 const DIRECTION_LOCK_PX = 10
+// A thumb often starts downward, so only give up once the drag is clearly vertical.
+const VERTICAL_GIVE_UP_PX = 24
 const EDGE_RESISTANCE = 0.3
 const SAMPLE_LIMIT = 6
 
@@ -124,6 +128,9 @@ export default function SongSwipe({
   const gestureRef = useRef<SwipeGesture | null>(null)
   const widthRef = useRef(0)
   const generationRef = useRef(0)
+  // The song change a running slide or fade has yet to make.
+  const pendingRef = useRef<Exclude<SwipeDecision, 'cancel'> | null>(null)
+  const keepGestureRef = useRef(false)
   const latestRef = useRef({ canPrev, canNext, onPrev, onNext })
   const x = useMotionValue(0)
   const opacity = useMotionValue(1)
@@ -138,6 +145,7 @@ export default function SongSwipe({
   useEffect(() => {
     if (enabled) return
     gestureRef.current = null
+    pendingRef.current = null
     x.stop()
     opacity.stop()
     x.set(0)
@@ -182,12 +190,25 @@ export default function SongSwipe({
     generationRef.current += 1
     x.stop()
     x.set(0)
-    gestureRef.current = null
+    pendingRef.current = null
+    // A touch that finished the slide early is already dragging the new song.
+    if (!keepGestureRef.current) gestureRef.current = null
+    keepGestureRef.current = false
     if (opacity.get() < 1) {
       opacity.stop()
       animate(opacity, 1, reduceMotion ? reducedMotionTransition : uiSpring)
     }
   }, [contentKey, opacity, reduceMotion, x])
+
+  const commitPending = () => {
+    const direction = pendingRef.current
+    if (!direction) return false
+    pendingRef.current = null
+    generationRef.current += 1
+    if (direction === 'next') latestRef.current.onNext()
+    else latestRef.current.onPrev()
+    return true
+  }
 
   const settle = (velocity: number) => {
     generationRef.current += 1
@@ -200,11 +221,11 @@ export default function SongSwipe({
   const crossFade = (direction: Exclude<SwipeDecision, 'cancel'>) => {
     generationRef.current += 1
     const generation = generationRef.current
+    pendingRef.current = direction
     opacity.stop()
     animate(opacity, 0, reducedMotionTransition).then(() => {
       if (generationRef.current !== generation) return
-      if (direction === 'next') latestRef.current.onNext()
-      else latestRef.current.onPrev()
+      commitPending()
       animate(opacity, 1, reducedMotionTransition)
     })
   }
@@ -212,14 +233,14 @@ export default function SongSwipe({
   const slide = (direction: Exclude<SwipeDecision, 'cancel'>, width: number, velocity: number) => {
     generationRef.current += 1
     const generation = generationRef.current
+    pendingRef.current = direction
     x.stop()
     opacity.stop()
     const outX = direction === 'next' ? -width : width
     animate(x, outX, { ...slideSpring, velocity }).then(() => {
       if (generationRef.current !== generation) return
       // The neighbour is already laid out and fills the viewport at this offset.
-      if (direction === 'next') latestRef.current.onNext()
-      else latestRef.current.onPrev()
+      commitPending()
     })
   }
 
@@ -244,17 +265,18 @@ export default function SongSwipe({
     if (gestureRef.current) return
     if (startsInHorizontalScroller(event.target, event.currentTarget)) return
     widthRef.current = rootRef.current?.clientWidth ?? 0
-    // A new touch takes over whatever is on screen, so the track never jumps.
-    generationRef.current += 1
-    if (!reduceMotion) {
-      x.stop()
-      opacity.stop()
-    }
+    // A touch during a slide finishes that song change; during a settle it grabs the track.
+    x.stop()
+    opacity.stop()
+    const committed = commitPending()
+    keepGestureRef.current = committed
+    // The track returns to 0 with the new song, so don't move it here.
+    if (committed && opacity.get() < 1) animate(opacity, 1, reducedMotionTransition)
     gestureRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      baseX: x.get(),
+      baseX: committed ? 0 : x.get(),
       horizontal: false,
       samples: [{ x: event.clientX, time: event.timeStamp || performance.now() }],
     }
@@ -267,8 +289,8 @@ export default function SongSwipe({
     const dy = event.clientY - gesture.startY
 
     if (!gesture.horizontal) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < DIRECTION_LOCK_PX) return
-      if (Math.abs(dy) >= Math.abs(dx)) {
+      if (Math.abs(dx) < DIRECTION_LOCK_PX || Math.abs(dx) <= Math.abs(dy)) {
+        if (Math.abs(dy) < VERTICAL_GIVE_UP_PX || Math.abs(dy) < Math.abs(dx)) return
         gestureRef.current = null
         if (!reduceMotion) settle(0)
         return
