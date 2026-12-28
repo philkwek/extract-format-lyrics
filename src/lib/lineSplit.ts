@@ -15,33 +15,6 @@ export function getLyricSplitPositions(line: Line): number[] {
   return positions
 }
 
-/**
- * Splits a lyric line at the start of a word. Whitespace stays in the first
- * line so joining the result later restores the exact original lyric string.
- */
-export function splitLyricLine(line: Line, splitAt: number): [LyricLine, LyricLine] | null {
-  if (line.kind !== 'lyric' || !getLyricSplitPositions(line).includes(splitAt)) {
-    return null
-  }
-
-  return [
-    {
-      kind: 'lyric',
-      text: line.text.slice(0, splitAt),
-      ...(line.splitFromPrevious ? { splitFromPrevious: true } : {}),
-      chords: line.chords.filter((chord) => chord.pos < splitAt).map((chord) => ({ ...chord })),
-    },
-    {
-      kind: 'lyric',
-      text: line.text.slice(splitAt),
-      splitFromPrevious: true,
-      chords: line.chords
-        .filter((chord) => chord.pos >= splitAt)
-        .map((chord) => ({ ...chord, pos: chord.pos - splitAt })),
-    },
-  ]
-}
-
 /** Rejoins two adjacent lyric lines and restores the second line's chord offsets. */
 export function mergeLyricLines(first: Line, second: Line): LyricLine | null {
   if (first.kind !== 'lyric' || second.kind !== 'lyric') return null
@@ -55,31 +28,6 @@ export function mergeLyricLines(first: Line, second: Line): LyricLine | null {
       ...second.chords.map((chord) => ({ ...chord, pos: chord.pos + first.text.length })),
     ],
   }
-}
-
-/** Returns updated sections after splitting one lyric line, or null for an invalid request. */
-export function splitSectionLyricLine(
-  sections: Section[],
-  sectionIndex: number,
-  lineIndex: number,
-  splitAt: number,
-): Section[] | null {
-  const line = sections[sectionIndex]?.lines[lineIndex]
-  if (!line) return null
-  const splitLines = splitLyricLine(line, splitAt)
-  if (!splitLines) return null
-
-  return sections.map((section, currentSectionIndex) => {
-    if (currentSectionIndex !== sectionIndex) return section
-    return {
-      ...section,
-      lines: [
-        ...section.lines.slice(0, lineIndex),
-        ...splitLines,
-        ...section.lines.slice(lineIndex + 1),
-      ],
-    }
-  })
 }
 
 /** Merges a lyric line with the adjacent lyric line immediately before it. */

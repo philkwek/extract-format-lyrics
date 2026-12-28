@@ -34,7 +34,6 @@ export interface SelectFitLayoutOptions {
   columnGapPx?: number
   sectionGapPx?: number
   safetyPx?: number
-  wrapLines?: boolean
   /** A title block sits above the first section, so column 1 is taller. */
   leadingBlock?: boolean
   /**
@@ -80,7 +79,6 @@ export function selectFitLayout({
   columnGapPx = viewportWidthPx < 640 ? 24 : 32,
   sectionGapPx = viewportWidthPx < 640 ? 24 : 32,
   safetyPx = DEFAULT_SAFETY_PX,
-  wrapLines = false,
   leadingBlock = false,
   heightScale = 1,
 }: SelectFitLayoutOptions): FitLayout {
@@ -129,35 +127,16 @@ export function selectFitLayout({
     // character of room, so a line must fit inside floor(width) - 1 or it wraps.
     const wrapWidths = allocatedWidths.length === 1 ? [availableWidthCh] : allocatedWidths
 
-    if (wrapLines) {
-      return {
-        ...measureWrappedColumns(
-          visiblePartitions,
-          wrapWidths,
-          fontSizePx,
-          sectionGapPx,
-          leadingBlock,
-        ),
-        columns: effectiveColumns,
-      }
-    }
-
-    const valid = wrapWidths.every(
-      (width, index) => Math.floor(width + 0.01) - 1 >= intrinsicWidths[index],
-    )
-    const height = Math.max(
-      ...visiblePartitions.map((column) =>
-        estimateColumnHeightPx(
-          column,
-          fontSizePx,
-          sectionGapPx,
-          leadingPxFor(column, leadingBlock),
-        ),
+    return {
+      ...measureWrappedColumns(
+        visiblePartitions,
+        wrapWidths,
+        fontSizePx,
+        sectionGapPx,
+        leadingBlock,
       ),
-      0,
-    )
-
-    return { valid, columns: effectiveColumns, height }
+      columns: effectiveColumns,
+    }
   }
 
   for (let fontSizePx = startFontSizePx; fontSizePx >= floorFontSizePx; fontSizePx -= 1) {
@@ -277,7 +256,7 @@ export function measureCharWidthAt16Px(viewport: HTMLElement): number {
 }
 
 function hasHorizontalOverflow(sheet: HTMLElement): boolean {
-  const lines = sheet.querySelectorAll<HTMLElement>('[data-lyric-line-key], [data-sheet-line]')
+  const lines = sheet.querySelectorAll<HTMLElement>('[data-sheet-line]')
   for (const line of lines) {
     if (line.scrollWidth > line.clientWidth + 1) return true
   }
@@ -306,7 +285,6 @@ export interface UseFitToScreenOptions {
   minFontSizePx?: number
   /** Pass a value that changes when surrounding chrome changes height. */
   revision?: unknown
-  wrapLines?: boolean
   /** True when a title block is drawn above the first section. */
   leadingBlock?: boolean
 }
@@ -331,7 +309,6 @@ export function useFitToScreen({
   preferredFontSizePx,
   minFontSizePx = DEFAULT_MIN_FONT_SIZE_PX,
   revision,
-  wrapLines = false,
   leadingBlock = false,
 }: UseFitToScreenOptions) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
@@ -379,7 +356,6 @@ export function useFitToScreen({
         preferredFontSizePx,
         minFontSizePx,
         charWidthAt16Px: measureCharWidthAt16Px(viewport),
-        wrapLines,
         leadingBlock,
       }
       const commit = (next: FitLayout) => {
@@ -483,7 +459,6 @@ export function useFitToScreen({
     minFontSizePx,
     revision,
     resizeTick,
-    wrapLines,
     leadingBlock,
   ])
 

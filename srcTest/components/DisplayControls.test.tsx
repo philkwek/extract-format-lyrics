@@ -245,45 +245,10 @@ describe('DisplayControls — columns and fit', () => {
     )
   })
 
-  it('turns automatic line wrapping off and Fit off when active', () => {
-    const onChangePrefs = vi.fn()
-    render(
-      <DisplayControls
-        prefs={{ ...defaultPrefs, wrapLines: true }}
-        onChangePrefs={onChangePrefs}
-        variant="fullscreen"
-        fitActive={true}
-        fitLayout={{ columns: 2, fontSizePx: 14, fitsOnScreen: true }}
-        onToggleFit={vi.fn()}
-      />,
-    )
+  it('offers no way to turn line wrapping off', () => {
+    render(<DisplayControls prefs={defaultPrefs} onChangePrefs={vi.fn()} />)
 
-    const wrapButton = screen.getByRole('button', { name: 'Wrapped' })
-    expect(wrapButton.getAttribute('aria-pressed')).toBe('true')
-    expect(wrapButton.className).toContain('ui-button--pressed')
-    expect(wrapButton.className).not.toContain('ui-button--primary')
-
-    fireEvent.click(wrapButton)
-    expect(onChangePrefs).toHaveBeenCalledWith(
-      expect.objectContaining({ wrapLines: false, fitToScreen: false }),
-    )
-  })
-
-  it('turns automatic line wrapping on from the unwrapped state', () => {
-    const onChangePrefs = vi.fn()
-    render(
-      <DisplayControls
-        prefs={{ ...defaultPrefs, wrapLines: false }}
-        onChangePrefs={onChangePrefs}
-        variant="fullscreen"
-      />,
-    )
-
-    const wrapButton = screen.getByRole('button', { name: 'Wrap' })
-    expect(wrapButton.getAttribute('aria-pressed')).toBe('false')
-
-    fireEvent.click(wrapButton)
-    expect(onChangePrefs).toHaveBeenCalledWith(expect.objectContaining({ wrapLines: true }))
+    expect(screen.queryByRole('button', { name: /wrap/i })).toBeNull()
   })
 
   it('uses the fitted font size for manual size changes and turns Fit screen off', () => {

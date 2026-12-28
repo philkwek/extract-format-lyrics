@@ -9,9 +9,6 @@ interface LyricLineProps {
   tone?: Tone
   onChordClick?: (chordIndex: number, chord: string) => void
   selectedIndex?: number
-  measurementKey?: string
-  splitPositions?: number[]
-  onSplitAt?: (splitAt: number) => void
 }
 
 const chordTone: Record<Tone, string> = {
@@ -37,9 +34,6 @@ export default function LyricLine({
   tone = 'screen',
   onChordClick,
   selectedIndex,
-  measurementKey,
-  splitPositions,
-  onSplitAt,
 }: LyricLineProps) {
   const sorted = chords
     .map((c, originalIndex) => ({
@@ -62,10 +56,7 @@ export default function LyricLine({
   })
 
   return (
-    <div
-      className="flex w-max max-w-full items-end font-mono leading-none whitespace-pre"
-      data-lyric-line-key={measurementKey}
-    >
+    <div className="flex w-max max-w-full items-end font-mono leading-none whitespace-pre">
       {segments.map((seg, i) => {
         const c = seg.chord
         return (
@@ -96,54 +87,10 @@ export default function LyricLine({
                 ' '
               )}
             </span>
-            <span className={lyricTone[tone]}>
-              {splitPositions && onSplitAt
-                ? renderInlineSplitMarkers(seg.text, seg.start, splitPositions, onSplitAt)
-                : seg.text || ' '}
-            </span>
+            <span className={lyricTone[tone]}>{seg.text || ' '}</span>
           </span>
         )
       })}
     </div>
-  )
-}
-
-function renderInlineSplitMarkers(
-  segmentText: string,
-  segmentStart: number,
-  splitPositions: number[],
-  onSplitAt: (splitAt: number) => void,
-) {
-  const segmentEnd = segmentStart + segmentText.length
-  const positionsInSegment = splitPositions.filter(
-    (position) => position > segmentStart && position <= segmentEnd,
-  )
-  let previousPosition = segmentStart
-
-  return (
-    <>
-      {positionsInSegment.map((position) => {
-        const text = segmentText.slice(previousPosition - segmentStart, position - segmentStart)
-        previousPosition = position
-        return (
-          <span key={position}>
-            {text}
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                onSplitAt(position)
-              }}
-              className="relative z-10 inline-block w-[0.7ch] origin-left scale-x-125 text-left font-black text-[#3368A0] after:absolute after:-inset-x-2 after:-inset-y-1 after:content-[''] hover:text-[#255283] dark:text-amber-400 dark:hover:text-amber-300"
-              title="Start a new lyric line here"
-              aria-label={`Start a new lyric line before position ${position}`}
-            >
-              |
-            </button>
-          </span>
-        )
-      })}
-      {segmentText.slice(previousPosition - segmentStart) || ' '}
-    </>
   )
 }

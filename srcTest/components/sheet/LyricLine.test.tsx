@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import LyricLine from '../../../src/components/sheet/LyricLine'
 
 afterEach(() => {
@@ -43,16 +43,6 @@ describe('LyricLine', () => {
     const { container } = render(<LyricLine text="grace" chords={[{ pos: -4, chord: 'G' }]} />)
 
     expect(segments(container)[0].textContent).toBe('Ggrace')
-  })
-
-  it('renders split markers and reports the character position', () => {
-    const onSplitAt = vi.fn()
-    const { getByLabelText } = render(
-      <LyricLine text="Amazing grace" chords={[]} splitPositions={[7]} onSplitAt={onSplitAt} />,
-    )
-
-    fireEvent.click(getByLabelText('Start a new lyric line before position 7'))
-    expect(onSplitAt).toHaveBeenCalledWith(7)
   })
 
   it('uses the screen colours by default', () => {

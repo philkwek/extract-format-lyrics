@@ -242,25 +242,6 @@ describe('selectFitLayout', () => {
     expect(result).toMatchObject({ columns: 4, fontSizePx: 24, fitsOnScreen: true })
   })
 
-  it('rejects a fourth column when the columns would overflow horizontally', () => {
-    const longLine = 'This is a deliberately very long lyric line that needs plenty of width'
-    const result = selectFitLayout({
-      ...baseOptions,
-      sections: [
-        makeSection('Verse 1', 10, longLine),
-        makeSection('Chorus', 10, longLine),
-        makeSection('Verse 2', 10, longLine),
-        makeSection('Bridge', 10, longLine),
-      ],
-      viewportWidthPx: 1200,
-      viewportHeightPx: 500,
-      preferredColumns: 1,
-      preferredFontSizePx: 14,
-    })
-
-    expect(result.columns).toBeLessThan(4)
-  })
-
   it('drops to fewer columns when the longest line would be too narrow', () => {
     const longLine = 'This is a deliberately very long lyric line that needs plenty of width'
     const result = selectFitLayout({
@@ -281,22 +262,23 @@ describe('selectFitLayout', () => {
     expect(result).toMatchObject({ columns: 2, fontSizePx: 24, fitsOnScreen: true })
   })
 
-  it('leaves the one-character room the sheet keeps before it wraps a line', () => {
+  it('counts a second row for a line that misses the one-character room', () => {
     const section = makeSection('Verse', 1, 'x'.repeat(30))
     const [intrinsic] = getColumnDisplayWidths(partitionSections([section], 1))
     // At 24px each character is 14.4px; this width gives exactly `intrinsic` characters.
     const viewportWidthPx = (intrinsic + 1) * 14.4 + 1
-
-    const result = selectFitLayout({
+    const options = {
       ...baseOptions,
       sections: [section],
-      viewportWidthPx,
       viewportHeightPx: 2000,
-      preferredColumns: 1,
+      preferredColumns: 1 as const,
       preferredFontSizePx: 14,
-    })
+    }
 
-    expect(result.fontSizePx).toBeLessThan(24)
+    const tight = selectFitLayout({ ...options, viewportWidthPx })
+    const roomy = selectFitLayout({ ...options, viewportWidthPx: viewportWidthPx + 14.4 })
+
+    expect(tight.estimatedHeightPx).toBeGreaterThan(roomy.estimatedHeightPx!)
   })
 
   it('shrinks text only as far as needed to fit one column', () => {
@@ -388,7 +370,7 @@ describe('selectFitLayout', () => {
     expect(result).toMatchObject({ columns: 4, fontSizePx: 16, fitsOnScreen: true })
   })
 
-  it('fits more columns at a larger size when wrapped lines are allowed', () => {
+  it('wraps long lines to fit more columns, two rows at most', () => {
     const options = {
       ...baseOptions,
       sections: sevenSections,
@@ -398,13 +380,10 @@ describe('selectFitLayout', () => {
       preferredFontSizePx: 14,
       charWidthAt16Px: 9.63,
     }
-    const unwrapped = selectFitLayout(options)
-    const wrapped = selectFitLayout({ ...options, wrapLines: true })
+    const result = selectFitLayout(options)
 
-    expect(unwrapped.columns).toBe(2)
-    expect(wrapped.columns).toBeGreaterThan(unwrapped.columns)
-    expect(wrapped.fontSizePx).toBeGreaterThan(unwrapped.fontSizePx)
-    expect(maxWrappedRows(wrapped, sevenSections, 976)).toBeLessThanOrEqual(2)
+    expect(result.columns).toBeGreaterThan(2)
+    expect(maxWrappedRows(result, sevenSections, 976)).toBeLessThanOrEqual(2)
   })
 
   it('never accepts a wrapped layout where a line needs three rows', () => {
@@ -422,7 +401,6 @@ describe('selectFitLayout', () => {
       preferredColumns: 1,
       preferredFontSizePx: 14,
       charWidthAt16Px: 9.63,
-      wrapLines: true,
     })
 
     // A 120-character line only fits two rows from 19px down; wider text is rejected.

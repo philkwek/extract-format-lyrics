@@ -50,14 +50,28 @@ function renderedRows(container: HTMLElement) {
 describe('SongSheet wrap width', () => {
   it('uses the full width when a multi-column layout is stacked into one column', () => {
     mockLayout('400px')
-    const { container } = render(<SongSheet sections={sections} columns={3} wrapLines />)
+    const { container } = render(<SongSheet sections={sections} columns={3} />)
     expect(renderedRows(container)).toBe(3)
   })
 
   it('still splits the width between columns when they sit side by side', () => {
     mockLayout('120px 120px 120px')
-    const { container } = render(<SongSheet sections={sections} columns={3} wrapLines />)
+    const { container } = render(<SongSheet sections={sections} columns={3} />)
     expect(renderedRows(container)).toBeGreaterThan(3)
+  })
+})
+
+describe('SongSheet wrapping', () => {
+  it('wraps a chord-only line instead of letting it run off the sheet', () => {
+    const { container } = render(
+      <SongSheet
+        sections={[
+          { type: 'Intro', label: 'Intro', lines: [{ kind: 'chords-only', chords: ['G', 'C'] }] },
+        ]}
+      />,
+    )
+    const line = container.querySelector('[data-sheet-line]')
+    expect(line?.classList.contains('whitespace-pre-wrap')).toBe(true)
   })
 })
 

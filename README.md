@@ -68,7 +68,7 @@ An ambient pad is a sustained background sound that fills out the music when you
 
 ## Make it comfortable to read
 
-Choose one to four columns and set the text size for your screen. Long chord and lyric lines wrap automatically; turn **Wrapped** off if you'd rather scroll or split them yourself. Use light mode in a bright room and dark mode when you want less glare.
+Choose one to four columns and set the text size for your screen. Long chord and lyric lines wrap automatically. Use light mode in a bright room and dark mode when you want less glare.
 
 ![A demo set in dark mode](docs/readme/dark-mode.png)
 

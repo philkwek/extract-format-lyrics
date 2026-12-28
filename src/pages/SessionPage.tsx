@@ -89,7 +89,7 @@ import {
   removeSectionFromFlow,
   resolveSessionFlow,
 } from '../lib/sectionFlow'
-import { mergeSectionLyricLineWithPrevious, splitSectionLyricLine } from '../lib/lineSplit'
+import { mergeSectionLyricLineWithPrevious } from '../lib/lineSplit'
 import ChordPositionToolbar from '../components/ChordPositionToolbar'
 import type { Song, Section } from '../types/song'
 import { Button, ConfirmDialog, IconButton, LivePill, StatusBanner } from '../components/ui'
@@ -360,7 +360,6 @@ export default function SessionPage() {
   const [draggedSongIdx, setDraggedSongIdx] = useState<number | null>(null)
   const [dragOverSongIdx, setDragOverSongIdx] = useState<number | null>(null)
   const [isEditingChords, setIsEditingChords] = useState(false)
-  const [hasLyricOverflow, setHasLyricOverflow] = useState(false)
   const [positioningChord, setPositioningChord] = useState<PositioningChordState | null>(null)
   const [isArrangingSongs, setIsArrangingSongs] = useState(false)
   const [showSectionEditTip, setShowSectionEditTip] = useState<boolean>(() => {
@@ -987,11 +986,6 @@ export default function SessionPage() {
     fitEnabled && !fitLayout.fitsOnScreen
       ? 'Smallest readable text applied. Scroll to see the rest.'
       : null
-  const fullScreenWarning =
-    fitNotice ??
-    (hasLyricOverflow
-      ? 'Lyric overflow detected. Try fewer columns, a smaller text size, or turn on Wrap.'
-      : null)
 
   const handleToggleFit = () => {
     if (!currentSong || !currentItem || !session) return
@@ -1298,29 +1292,6 @@ export default function SessionPage() {
     }
     setPendingSectionDelete(null)
     startRemoval(payload)
-  }
-
-  const handleSplitLine = async (sectionIndex: number, lineIndex: number, splitAt: number) => {
-    if (!currentSong || !session) return
-    const targetIndex = toBaseSectionIndex(sectionIndex)
-
-    const sourceSections =
-      isSimplified && currentSong.simplifiedSections
-        ? currentSong.simplifiedSections
-        : currentSong.sections
-    const updatedSections = splitSectionLyricLine(sourceSections, targetIndex, lineIndex, splitAt)
-    if (!updatedSections) return
-
-    const updatedSong: Song =
-      isSimplified && currentSong.simplifiedSections
-        ? { ...currentSong, simplifiedSections: updatedSections }
-        : { ...currentSong, sections: updatedSections }
-
-    const songKey = currentItem?.entryId || currentSong.sourceUrl
-    setSongsData((prev) => new Map(prev).set(songKey, updatedSong))
-    await updateSongItem(currentItem?.entryId, (song) =>
-      withUpdatedSections(song, updatedSections, baseFlow),
-    )
   }
 
   const handleMergeLineWithPrevious = async (sectionIndex: number, lineIndex: number) => {
@@ -1814,7 +1785,6 @@ export default function SessionPage() {
         columns={previousPrefs.columns}
         fontSizePx={previousPrefs.fontSizePx}
         fitToScreen={previousPrefs.fitToScreen ?? true}
-        wrapLines={previousPrefs.wrapLines ?? false}
         revision={showFullScreenDisplayControls}
         scrollRef={setFullScreenScrollRef}
       />,
@@ -1832,11 +1802,10 @@ export default function SessionPage() {
             ? displayedSections
             : getSheetSections(currentSong, currentItem)
         }
-        titleBlock={<FullScreenTitleBlock song={currentSong} warning={fullScreenWarning} />}
+        titleBlock={<FullScreenTitleBlock song={currentSong} warning={fitNotice} />}
         columns={prefs.columns}
         fontSizePx={prefs.fontSizePx}
         fitToScreen={prefs.fitToScreen ?? true}
-        wrapLines={prefs.wrapLines ?? false}
         revision={showFullScreenDisplayControls}
         onLayoutChange={setActiveSheetLayout}
         scrollRef={setFullScreenScrollRef}
@@ -1857,11 +1826,9 @@ export default function SessionPage() {
           guard(() => void handleDeleteChord(section, line, chord))
         }
         onStartEditPosition={(target) => guard(() => handleStartEditPosition(target))}
-        onSplitLine={(section, line, at) => guard(() => void handleSplitLine(section, line, at))}
         onMergeLineWithPrevious={(section, line) =>
           guard(() => void handleMergeLineWithPrevious(section, line))
         }
-        onLyricOverflowChange={setHasLyricOverflow}
       />,
     )
   }
@@ -1876,7 +1843,6 @@ export default function SessionPage() {
         columns={nextPrefs.columns}
         fontSizePx={nextPrefs.fontSizePx}
         fitToScreen={nextPrefs.fitToScreen ?? true}
-        wrapLines={nextPrefs.wrapLines ?? false}
         revision={showFullScreenDisplayControls}
         scrollRef={setFullScreenScrollRef}
       />,
@@ -2468,7 +2434,6 @@ export default function SessionPage() {
                       }
                       isUpdatingChart={updatingChart}
                       isEditingChords={isEditingChords}
-                      hasLyricOverflow={hasLyricOverflow}
                       isPadPlaying={padState.isPlaying}
                       isPadLoading={padState.isLoading}
                       originalKey={displayedSong.originalKey}
@@ -2552,14 +2517,9 @@ export default function SessionPage() {
                       guard(() => void handleDeleteChord(section, line, chord))
                     }
                     onStartEditPosition={(target) => guard(() => handleStartEditPosition(target))}
-                    onSplitLine={(section, line, at) =>
-                      guard(() => void handleSplitLine(section, line, at))
-                    }
                     onMergeLineWithPrevious={(section, line) =>
                       guard(() => void handleMergeLineWithPrevious(section, line))
                     }
-                    onLyricOverflowChange={setHasLyricOverflow}
-                    wrapLines={prefs.wrapLines}
                   />
                 </div>
               )}

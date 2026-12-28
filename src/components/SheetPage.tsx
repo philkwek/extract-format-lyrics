@@ -16,7 +16,6 @@ interface SheetPageProps {
   columns: SheetColumns
   fontSizePx: number
   fitToScreen: boolean
-  wrapLines: boolean
   /** Full screen only: shown above the first section, in column 1. */
   titleBlock?: ReactNode
   revision: unknown
@@ -45,9 +44,7 @@ interface SheetPageProps {
     chordIndex: number
     chord: string
   }) => void
-  onSplitLine?: (sectionIndex: number, lineIndex: number, splitAt: number) => void
   onMergeLineWithPrevious?: (sectionIndex: number, lineIndex: number) => void
-  onLyricOverflowChange?: (hasOverflow: boolean) => void
 }
 
 /**
@@ -59,7 +56,6 @@ function SheetPage({
   columns,
   fontSizePx,
   fitToScreen,
-  wrapLines,
   titleBlock,
   revision,
   offset,
@@ -75,9 +71,7 @@ function SheetPage({
   onDeleteChord,
   onChordSelect,
   onStartEditPosition,
-  onSplitLine,
   onMergeLineWithPrevious,
-  onLyricOverflowChange,
 }: SheetPageProps) {
   const fontsReady = useFontsReady()
   const fitRevision = useMemo(() => [revision, fontsReady], [revision, fontsReady])
@@ -87,7 +81,6 @@ function SheetPage({
     preferredColumns: columns,
     preferredFontSizePx: fontSizePx,
     revision: fitRevision,
-    wrapLines,
     leadingBlock: Boolean(titleBlock),
   })
 
@@ -113,7 +106,7 @@ function SheetPage({
       style={{ left: `${offset * 100}%` }}
       className={`absolute inset-y-0 min-h-0 w-full [scrollbar-gutter:stable] px-3 pt-2 pb-2 outline-none ${
         fitToScreen && layout.fitsOnScreen ? 'overflow-hidden' : 'overflow-auto'
-      } ${wrapLines && !isEditingChords ? 'touch-pan-y' : ''}`}
+      } ${!isEditingChords ? 'touch-pan-y' : ''}`}
     >
       <SongSheet
         sections={sections}
@@ -128,10 +121,7 @@ function SheetPage({
         onDeleteChord={onDeleteChord}
         onChordSelect={onChordSelect}
         onStartEditPosition={onStartEditPosition}
-        onSplitLine={onSplitLine}
         onMergeLineWithPrevious={onMergeLineWithPrevious}
-        onLyricOverflowChange={onLyricOverflowChange}
-        wrapLines={wrapLines}
         titleBlock={titleBlock}
       />
     </div>

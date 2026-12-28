@@ -28,7 +28,6 @@ const initialPrefs: SongDisplayPrefs = {
   fontSizePx: 16,
   darkMode: false,
   simplified: false,
-  wrapLines: false,
   fitToScreen: false,
 }
 
@@ -139,7 +138,6 @@ export default function WelcomeHero() {
             sections={displayedSong.sections}
             fontSizePx={prefs.fontSizePx}
             columns={prefs.columns}
-            wrapLines={prefs.wrapLines}
             onRenameSection={handleRenameSection}
             onDeleteSection={handleDeleteSection}
           />

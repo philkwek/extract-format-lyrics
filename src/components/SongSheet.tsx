@@ -18,7 +18,6 @@ import {
   type SheetColumns,
 } from '../lib/songLayout'
 import { chordLineGaps } from '../lib/chords'
-import { getLyricSplitPositions } from '../lib/lineSplit'
 import { wrapLyricLine } from '../lib/lyricWrap'
 
 interface SongSheetProps {
@@ -47,11 +46,7 @@ interface SongSheetProps {
     chordIndex: number
     chord: string
   }) => void
-  onSplitLine?: (sectionIndex: number, lineIndex: number, splitAt: number) => void
   onMergeLineWithPrevious?: (sectionIndex: number, lineIndex: number) => void
-  onLyricOverflowChange?: (hasOverflow: boolean) => void
-  /** Draw long lyric lines on multiple rows instead of overflowing horizontally. */
-  wrapLines?: boolean
   /** Full screen only: drawn above the first section, in column 1. */
   titleBlock?: ReactNode
 }
@@ -78,15 +73,9 @@ function renderLine(
   ) => void,
   selectedChordIndex?: number,
   controls?: {
-    measurementKey?: string
-    isOverflowing?: boolean
-    isSplitting?: boolean
     canMergeWithPrevious?: boolean
     /** When set, lyric lines are wrapped to this many character cells. */
     wrapWidthCh?: number
-    onStartSplit?: () => void
-    onSplitAt?: (splitAt: number) => void
-    onCancelSplit?: () => void
     onMergeWithPrevious?: () => void
   },
 ) {
@@ -107,9 +96,7 @@ function renderLine(
       <div
         key={key}
         data-sheet-line
-        className={`py-0.5 font-mono text-neutral-800 dark:text-[#d4d4d4] ${
-          line.marks && controls?.wrapWidthCh !== undefined ? 'whitespace-pre-wrap' : 'whitespace-pre'
-        }`}
+        className="py-0.5 font-mono whitespace-pre-wrap text-neutral-800 dark:text-[#d4d4d4]"
       >
         {gaps[0]}
         {line.chords.map((chord, cIdx) => (
@@ -145,18 +132,11 @@ function renderLine(
     return <div key={key} className="h-3" />
   }
 
-  const isSplitting = Boolean(controls?.isSplitting && controls.onSplitAt && controls.onCancelSplit)
-  const splitPositions = isSplitting ? getLyricSplitPositions(line) : undefined
   const wrappedRows =
     controls?.wrapWidthCh !== undefined ? wrapLyricLine(line, controls.wrapWidthCh) : null
 
   return (
-    <div
-      key={key}
-      className={`min-w-0 ${
-        isSplitting ? '-mx-1 rounded bg-[#C8DFDB]/40 px-1 dark:bg-amber-400/10' : ''
-      }`}
-    >
+    <div key={key} className="min-w-0">
       {wrappedRows ? (
         <div className="min-w-0">
           {wrappedRows.map((row, rowIndex) => (
@@ -171,14 +151,6 @@ function renderLine(
                     : undefined
                 }
                 selectedIndex={selectedChordIndex}
-                splitPositions={splitPositions
-                  ?.map((position) => position - row.start)
-                  .filter((position) => position > 0 && position <= row.text.length)}
-                onSplitAt={
-                  controls?.onSplitAt
-                    ? (splitAt) => controls.onSplitAt?.(splitAt + row.start)
-                    : undefined
-                }
               />
             </Fragment>
           ))}
@@ -194,52 +166,20 @@ function renderLine(
               : undefined
           }
           selectedIndex={selectedChordIndex}
-          measurementKey={controls?.measurementKey}
-          splitPositions={splitPositions}
-          onSplitAt={controls?.onSplitAt}
         />
       )}
-      {isSplitting && (
-        <div className="mt-1 flex items-center justify-between gap-2 text-[10px] leading-none font-medium text-[#1c436b] dark:text-amber-200">
-          <span>Choose where the next lyric line begins</span>
+      {controls?.canMergeWithPrevious && controls.onMergeWithPrevious && (
+        <div className="mt-1 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={(event) => {
               event.stopPropagation()
-              controls?.onCancelSplit?.()
+              controls.onMergeWithPrevious?.()
             }}
-            className="shrink-0 underline underline-offset-2 hover:text-[#255283] dark:hover:text-amber-400"
+            className="text-[11px] font-semibold text-neutral-500 hover:underline dark:text-[#999999] dark:hover:text-[#e5e5e5]"
           >
-            Cancel
+            Merge with previous line
           </button>
-        </div>
-      )}
-      {!isSplitting && (
-        <div className="mt-1 flex flex-wrap gap-2">
-          {controls?.isOverflowing && controls.onStartSplit && (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                controls.onStartSplit?.()
-              }}
-              className="text-[11px] font-semibold text-[#3368A0] hover:underline dark:text-amber-400"
-            >
-              Split line
-            </button>
-          )}
-          {controls?.canMergeWithPrevious && controls.onMergeWithPrevious && (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                controls.onMergeWithPrevious?.()
-              }}
-              className="text-[11px] font-semibold text-neutral-500 hover:underline dark:text-[#999999] dark:hover:text-[#e5e5e5]"
-            >
-              Merge with previous line
-            </button>
-          )}
         </div>
       )}
     </div>
@@ -259,10 +199,7 @@ export default function SongSheet({
   onChordSelect,
   selectedChord,
   onStartEditPosition,
-  onSplitLine,
   onMergeLineWithPrevious,
-  onLyricOverflowChange,
-  wrapLines = false,
   titleBlock,
 }: SongSheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null)
@@ -273,14 +210,9 @@ export default function SongSheet({
   const [editingChord, setEditingChord] = useState<EditingChordTarget | null>(null)
   const [editingSectionIdx, setEditingSectionIdx] = useState<number | null>(null)
   const [editingLabel, setEditingLabel] = useState<string>('')
-  const [splittingLine, setSplittingLine] = useState<{
-    sectionIndex: number
-    lineIndex: number
-  } | null>(null)
   const [availableWidthCh, setAvailableWidthCh] = useState<number | undefined>(undefined)
   // Columns actually drawn side by side; a phone stacks them even when 2-4 are chosen.
   const [renderedColumnCount, setRenderedColumnCount] = useState<number | undefined>(undefined)
-  const [overflowingLineKeys, setOverflowingLineKeys] = useState<Set<string>>(new Set())
   const hasTitleBlock = Boolean(titleBlock)
   const columnPartitions = useMemo(
     () => partitionSections(sections, columns, hasTitleBlock ? TITLE_BLOCK_WEIGHT : 0),
@@ -301,7 +233,6 @@ export default function SongSheet({
   const desktopColumnCount = Math.min(columns, visibleColumnPartitions.length) as SheetColumns
   const hasAdaptiveColumns = desktopColumnCount > 1 && allocatedColumnWidths.length > 1
   const columnWrapWidths = useMemo(() => {
-    if (!wrapLines) return []
     return visibleColumnPartitions.map((_, index) => {
       if (availableWidthCh === undefined) return undefined
       const allocated =
@@ -318,7 +249,6 @@ export default function SongSheet({
     hasAdaptiveColumns,
     renderedColumnCount,
     visibleColumnPartitions,
-    wrapLines,
   ])
   const adaptiveGridStyle: CSSProperties | undefined = hasAdaptiveColumns
     ? ({
@@ -341,8 +271,8 @@ export default function SongSheet({
     if (!sheetRef.current) return
 
     const sheet = sheetRef.current
-    const measureOverflow = () => {
-      if ((hasAdaptiveColumns || wrapLines) && gridRef.current) {
+    const measureWidth = () => {
+      if (gridRef.current) {
         const gridWidthPx = gridRef.current.clientWidth
         const probeWidthPx = chProbeRef.current?.getBoundingClientRect().width ?? 0
         const chWidthPx = probeWidthPx > 0 ? probeWidthPx / 10 : fontSizePx * 0.6
@@ -377,48 +307,17 @@ export default function SongSheet({
           )
         }
       }
-
-      const nextOverflowingLines = new Set<string>()
-      sheet.querySelectorAll<HTMLElement>('[data-lyric-line-key]').forEach((element) => {
-        const key = element.dataset.lyricLineKey
-        if (key && element.scrollWidth > element.clientWidth + 1) {
-          nextOverflowingLines.add(key)
-        }
-      })
-
-      onLyricOverflowChange?.(nextOverflowingLines.size > 0)
-
-      setOverflowingLineKeys((current) => {
-        if (
-          current.size === nextOverflowingLines.size &&
-          [...current].every((key) => nextOverflowingLines.has(key))
-        ) {
-          return current
-        }
-        return nextOverflowingLines
-      })
     }
 
-    measureOverflow()
-    const observer =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureOverflow)
+    measureWidth()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureWidth)
     observer?.observe(sheet)
-    window.addEventListener('resize', measureOverflow)
+    window.addEventListener('resize', measureWidth)
     return () => {
       observer?.disconnect()
-      window.removeEventListener('resize', measureOverflow)
+      window.removeEventListener('resize', measureWidth)
     }
-  }, [
-    columnDisplayWidths,
-    columns,
-    desktopColumnCount,
-    fontSizePx,
-    hasAdaptiveColumns,
-    isEditingChords,
-    onLyricOverflowChange,
-    sections,
-    wrapLines,
-  ])
+  }, [columnDisplayWidths, columns, desktopColumnCount, fontSizePx, hasAdaptiveColumns, sections])
 
   const handleDragStart = (e: React.DragEvent, idx: number) => {
     e.dataTransfer.effectAllowed = 'move'
@@ -519,9 +418,6 @@ export default function SongSheet({
               <strong>Chord editing active:</strong>
               <ul className="list-disc pl-5">
                 <li>Click on any underlined chord below to change, shift or delete it.</li>
-                <li>
-                  You can also fix suggested lines that clash with other sections by splitting them.
-                </li>
               </ul>
             </span>
           </span>
@@ -539,8 +435,7 @@ export default function SongSheet({
             {colItems.map(({ section, originalIndex }) => {
               const isDragging = draggedIdx === originalIndex
               const isOver = dragOverIdx === originalIndex && draggedIdx !== originalIndex
-              const isSplitSection = splittingLine?.sectionIndex === originalIndex
-              const columnWrapWidthCh = wrapLines ? columnWrapWidths[colIdx] : undefined
+              const columnWrapWidthCh = columnWrapWidths[colIdx]
 
               return (
                 <div
@@ -555,11 +450,7 @@ export default function SongSheet({
                     onReorderSections
                       ? 'cursor-grab hover:bg-neutral-100/60 active:cursor-grabbing dark:hover:bg-[#1a1a1a]/60'
                       : ''
-                  } ${isDragging ? 'scale-[0.99] opacity-30' : ''} ${
-                    isSplitSection
-                      ? 'z-40 bg-white shadow-2xl ring-2 ring-[#3368A0]/70 dark:bg-[#1a1a1a] dark:ring-amber-400/70'
-                      : ''
-                  }`}
+                  } ${isDragging ? 'scale-[0.99] opacity-30' : ''}`}
                 >
                   {/* Top insertion indicator line when dragging over this section */}
                   {isOver && (
@@ -700,44 +591,20 @@ export default function SongSheet({
                           : undefined,
                         line.kind === 'lyric'
                           ? {
-                              measurementKey: wrapLines ? undefined : `${originalIndex}:${lIdx}`,
-                              isOverflowing:
-                                !wrapLines && overflowingLineKeys.has(`${originalIndex}:${lIdx}`),
                               wrapWidthCh: columnWrapWidthCh,
-                              isSplitting:
-                                splittingLine?.sectionIndex === originalIndex &&
-                                splittingLine.lineIndex === lIdx,
                               canMergeWithPrevious:
                                 isEditingChords &&
                                 lIdx > 0 &&
                                 section.lines[lIdx - 1]?.kind === 'lyric' &&
                                 line.splitFromPrevious === true,
-                              onStartSplit:
-                                isEditingChords && onSplitLine
-                                  ? () => {
-                                      setSplittingLine({
-                                        sectionIndex: originalIndex,
-                                        lineIndex: lIdx,
-                                      })
-                                    }
-                                  : undefined,
-                              onSplitAt:
-                                isEditingChords && onSplitLine
-                                  ? (splitAt) => {
-                                      onSplitLine(originalIndex, lIdx, splitAt)
-                                      setSplittingLine(null)
-                                    }
-                                  : undefined,
-                              onCancelSplit: () => setSplittingLine(null),
                               onMergeWithPrevious:
                                 isEditingChords && onMergeLineWithPrevious
                                   ? () => {
                                       onMergeLineWithPrevious(originalIndex, lIdx)
-                                      setSplittingLine(null)
                                     }
                                   : undefined,
                             }
-                          : { wrapWidthCh: columnWrapWidthCh },
+                          : undefined,
                       ),
                     )}
                   </div>
@@ -747,15 +614,6 @@ export default function SongSheet({
           </div>
         ))}
       </div>
-
-      {splittingLine && (
-        <button
-          type="button"
-          aria-label="Cancel split-line selection"
-          onClick={() => setSplittingLine(null)}
-          className="fixed inset-0 z-[35] cursor-default bg-black/20 backdrop-blur-sm"
-        />
-      )}
 
       {/* Custom Musical Keyboard Modal for editing or deleting a chord */}
       {editingChord && (

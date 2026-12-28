@@ -1,13 +1,5 @@
 import type { CSSProperties } from 'react'
-import {
-  AlertTriangle,
-  Pencil,
-  RefreshCw,
-  RotateCcw,
-  Scan,
-  WandSparkles,
-  WrapText,
-} from 'lucide-react'
+import { Pencil, RefreshCw, RotateCcw, Scan, WandSparkles } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { resolvePadKey, type PadKey } from '../lib/ambientPadPlayer'
 import { fitCaption } from '../lib/plural'
@@ -17,7 +9,7 @@ import type { SongDisplayPrefs } from '../lib/songPrefs'
 import { reducedMotionTransition, segmentedSpring } from '../lib/uiMotion'
 import PadControls from './PadControls'
 import TransposeSelector from './TransposeSelector'
-import { Button, StatusBanner } from './ui'
+import { Button } from './ui'
 
 export interface FitControlLayout {
   columns: SheetColumns
@@ -35,7 +27,6 @@ interface DisplayControlsProps {
   isUpdatingChart?: boolean
   isEditingChords?: boolean
   onToggleEditChords?: () => void
-  hasLyricOverflow?: boolean
   isPadPlaying?: boolean
   isPadLoading?: boolean
   originalKey?: string | null
@@ -66,7 +57,6 @@ export default function DisplayControls({
   isUpdatingChart,
   isEditingChords,
   onToggleEditChords,
-  hasLyricOverflow,
   isPadPlaying,
   isPadLoading,
   originalKey,
@@ -118,10 +108,7 @@ export default function DisplayControls({
 
   const caption =
     fitActive && fitLayout ? fitCaption(fitLayout.columns, fitLayout.fontSizePx) : null
-  const overflowMessage = hasLyricOverflow
-    ? 'Lyric overflow detected. Try fewer columns or a smaller text size, or turn on Wrap.'
-    : null
-  const statusMessage = fitNotice ?? overflowMessage ?? caption
+  const statusMessage = fitNotice ?? caption
 
   return (
     <div className={`${isFullScreen ? 'space-y-1.5 pb-0' : 'space-y-2 pb-1'} text-xs`}>
@@ -206,27 +193,6 @@ export default function DisplayControls({
               A+
             </button>
           </div>
-
-          <Button
-            size="sm"
-            variant="secondary"
-            pressed={Boolean(prefs.wrapLines)}
-            icon={<WrapText size={14} />}
-            onClick={() =>
-              onChangePrefs({
-                ...prefs,
-                wrapLines: !prefs.wrapLines,
-                fitToScreen: fitActive ? false : prefs.fitToScreen,
-              })
-            }
-            title={
-              prefs.wrapLines
-                ? 'Turn off automatic line wrapping'
-                : 'Wrap long chord and lyric lines'
-            }
-          >
-            {prefs.wrapLines ? 'Wrapped' : 'Wrap'}
-          </Button>
         </div>
 
         {showRightGroup && (
@@ -313,24 +279,13 @@ export default function DisplayControls({
         )}
       </div>
 
-      {isFullScreen ? (
-        showStatus ? (
-          <div
-            role="status"
-            className="min-h-[14px] text-[10px] leading-[14px] text-[var(--ui-text-muted)]"
-          >
-            {statusMessage ?? '\u00A0'}
-          </div>
-        ) : null
-      ) : (
-        hasLyricOverflow && (
-          <StatusBanner tone="warning" icon={<AlertTriangle size={15} />}>
-            <strong>Lyric overflow detected.</strong>{' '}
-            {isEditingChords
-              ? 'Use Split line to choose a line phrase break.'
-              : 'Enter Edit Chords to choose a line phrase break.'}
-          </StatusBanner>
-        )
+      {isFullScreen && showStatus && (
+        <div
+          role="status"
+          className="min-h-[14px] text-[10px] leading-[14px] text-[var(--ui-text-muted)]"
+        >
+          {statusMessage ?? '\u00A0'}
+        </div>
       )}
     </div>
   )
