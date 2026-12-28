@@ -272,6 +272,8 @@ export default function SongSwipe({
     keepGestureRef.current = committed
     // The track returns to 0 with the new song, so don't move it here.
     if (committed && opacity.get() < 1) animate(opacity, 1, reducedMotionTransition)
+    // Neighbour pages drop by this much, to where they sit once the page is back at the top.
+    event.currentTarget.style.setProperty('--swipe-scroll', `${window.scrollY}px`)
     gestureRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,

@@ -272,6 +272,17 @@ describe('SongSwipe touch', () => {
     expect(onNext).toHaveBeenCalledTimes(1)
   })
 
+  it('tells the neighbour pages how far the page is scrolled', () => {
+    renderSwipe()
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 900 })
+
+    touch('pointerdown', 200, 300)
+
+    const root = document.querySelector('[data-song-track]')!.parentElement!
+    expect(root.style.getPropertyValue('--swipe-scroll')).toBe('900px')
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+  })
+
   it('accepts a swipe that starts slightly downward', async () => {
     const { onNext } = renderSwipe()
 

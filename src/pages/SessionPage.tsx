@@ -2519,7 +2519,7 @@ export default function SessionPage() {
                             data-neighbour-sheet
                             inert
                             aria-hidden="true"
-                            className={`absolute inset-x-0 top-0 p-3 ${side}`}
+                            className={`absolute inset-x-0 top-[var(--swipe-scroll,0px)] p-3 ${side}`}
                           >
                             <SongSheet
                               sections={sections}
