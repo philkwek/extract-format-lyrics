@@ -1460,6 +1460,76 @@ describe('SessionPage host change notice', () => {
   })
 })
 
+describe('SessionPage sheet swipe', () => {
+  const twoSongs = {
+    ...fixtures.session,
+    songs: [
+      { ...fixtures.session.songs[0], entryId: 'entry-a' },
+      { ...fixtures.session.songs[0], entryId: 'entry-b', url: 'https://example.test/second' },
+    ],
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.mocked(sessionStore.getSession).mockImplementation(async () => fixtures.session as never)
+  })
+
+  const songTabs = () =>
+    within(screen.getByRole('tablist', { name: 'Songs in setlist' })).getAllByRole('tab')
+  const currentSheet = () =>
+    [...document.querySelectorAll('[data-song-sheet]')].find(
+      (sheet) => !sheet.closest('[data-neighbour-sheet]'),
+    )!
+
+  function swipe(dx: number) {
+    const at = (x: number) => ({
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: x,
+      clientY: 300,
+    })
+    const target = currentSheet()
+    fireEvent.pointerDown(target, at(500))
+    fireEvent.pointerMove(target, at(500 + dx / 2))
+    fireEvent.pointerUp(target, at(500 + dx))
+  }
+
+  async function openSet() {
+    vi.mocked(sessionStore.getSession).mockResolvedValue(twoSongs as never)
+    render(<TestHarness />)
+    await screen.findByRole('button', { name: 'Add song' })
+    await waitFor(() => expect(currentSheet()).toBeTruthy())
+  }
+
+  it('changes song with a sideways swipe and opens it at the top', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    await openSet()
+
+    swipe(-900)
+    await waitFor(() => expect(songTabs()[1].getAttribute('aria-selected')).toBe('true'), {
+      timeout: 4000,
+    })
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
+
+    swipe(900)
+    await waitFor(() => expect(songTabs()[0].getAttribute('aria-selected')).toBe('true'), {
+      timeout: 4000,
+    })
+  })
+
+  it('stays on the song while chords are being edited', async () => {
+    await openSet()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit chords' }))
+
+    swipe(-900)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+
+    expect(songTabs()[0].getAttribute('aria-selected')).toBe('true')
+    expect(document.querySelector('[data-neighbour-sheet]')).toBeNull()
+  })
+})
+
 describe('SessionPage undoable removals', () => {
   const twoSongs = {
     ...fixtures.session,
@@ -1863,7 +1933,7 @@ describe('SessionPage undoable removals', () => {
       </ChromeVisibilityContext.Provider>,
     )
 
-    expect(await screen.findByText('You give life, You are love')).toBeTruthy()
+    expect((await screen.findAllByText('You give life, You are love')).length).toBeGreaterThan(0)
     expect(songTabs()[1].getAttribute('aria-selected')).toBe('true')
   })
 

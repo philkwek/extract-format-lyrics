@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { SharedLyricsSong } from '../types/song'
 import { cleanLyricLine } from '../lib/exportLyrics'
+import { usePinchZoomed } from '../lib/usePinchZoomed'
 import { Button, Surface } from './ui'
 import ThemeToggle from './ThemeToggle'
 import SongSwipe from './SongSwipe'
@@ -40,16 +41,7 @@ export default function LyricsViewerContent({
   const tabListRef = useRef<HTMLDivElement | null>(null)
   const contentContainerRef = useRef<HTMLDivElement | null>(null)
 
-  // While pinch-zoomed, a sideways drag has to pan the page instead of changing song.
-  const [zoomed, setZoomed] = useState(false)
-  useEffect(() => {
-    const viewport = window.visualViewport
-    if (!viewport) return
-    const update = () => setZoomed(viewport.scale > 1.01)
-    update()
-    viewport.addEventListener('resize', update)
-    return () => viewport.removeEventListener('resize', update)
-  }, [])
+  const zoomed = usePinchZoomed()
 
   // Keep selected tab in view within horizontal tab list
   useEffect(() => {

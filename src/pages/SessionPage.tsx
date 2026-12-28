@@ -109,6 +109,7 @@ import {
 } from '../lib/liveChanges'
 import { getNextTabIndex } from '../lib/tabNavigation'
 import { useSongArrowKeys } from '../lib/useSongArrowKeys'
+import { usePinchZoomed } from '../lib/usePinchZoomed'
 import { currentSongSender } from '../lib/presenterCurrent'
 import { useFullScreenLayout } from '../lib/useMediaQuery'
 import { useOnlineStatus } from '../lib/useOnlineStatus'
@@ -360,6 +361,7 @@ export default function SessionPage() {
   const [draggedSongIdx, setDraggedSongIdx] = useState<number | null>(null)
   const [dragOverSongIdx, setDragOverSongIdx] = useState<number | null>(null)
   const [isEditingChords, setIsEditingChords] = useState(false)
+  const zoomed = usePinchZoomed()
   const [positioningChord, setPositioningChord] = useState<PositioningChordState | null>(null)
   const [isArrangingSongs, setIsArrangingSongs] = useState(false)
   const [showSectionEditTip, setShowSectionEditTip] = useState<boolean>(() => {
@@ -754,6 +756,12 @@ export default function SessionPage() {
       }
     }
     setSearchParams({ song: target.toString() })
+  }
+
+  // A swipe can start far down a long song; the next one should open at its top.
+  const swipeToSong = (index: number) => {
+    selectSong(index)
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
   useSongArrowKeys({
@@ -1849,6 +1857,19 @@ export default function SessionPage() {
     )
   }
 
+  const canSwipeSheet = !isEditingChords && !zoomed
+  const sheetNeighbours = canSwipeSheet
+    ? [
+        {
+          item: previousItem,
+          sections: previousSections,
+          prefs: previousPrefs,
+          side: '-translate-x-full',
+        },
+        { item: nextItem, sections: nextSections, prefs: nextPrefs, side: 'translate-x-full' },
+      ]
+    : []
+
   return (
     <div
       className={
@@ -2476,51 +2497,88 @@ export default function SessionPage() {
                   {sheetPages}
                 </SongSwipe>
               ) : (
-                <div className="pt-1">
-                  <SongSheet
-                    key={currentItem.entryId || currentItem.url}
-                    sections={displayedSections}
-                    fontSizePx={prefs.fontSizePx}
-                    columns={prefs.columns}
-                    isEditingChords={isEditingChords}
-                    selectedChord={
-                      positioningChord
-                        ? {
-                            sectionIndex: positioningChord.sectionIndex,
-                            lineIndex: positioningChord.lineIndex,
-                            chordIndex: positioningChord.chordIndex,
-                          }
-                        : null
-                    }
-                    onDeleteSection={(idx) =>
-                      guard(() => {
-                        setPositioningChord(null)
-                        requestDeleteSection(idx)
-                      })
-                    }
-                    onReorderSections={
-                      pendingSectionRemoval
-                        ? undefined
-                        : (from, to) =>
-                            guard(() => {
-                              setPositioningChord(null)
-                              void handleReorderSections(from, to)
-                            })
-                    }
-                    onRenameSection={(index, label) =>
-                      guard(() => void handleRenameSection(index, label))
-                    }
-                    onEditChord={(section, line, chord, value) =>
-                      guard(() => void handleEditChord(section, line, chord, value))
-                    }
-                    onDeleteChord={(section, line, chord) =>
-                      guard(() => void handleDeleteChord(section, line, chord))
-                    }
-                    onStartEditPosition={(target) => guard(() => handleStartEditPosition(target))}
-                    onMergeLineWithPrevious={(section, line) =>
-                      guard(() => void handleMergeLineWithPrevious(section, line))
-                    }
-                  />
+                // The negative margin and matching padding keep section highlights unclipped.
+                <div className="-m-3 pt-1">
+                  <SongSwipe
+                    contentKey={currentItem.entryId || currentItem.url}
+                    enabled={canSwipeSheet}
+                    swipeOnly
+                    canPrev={activeIndex > 0}
+                    canNext={activeIndex < shownSongs.length - 1}
+                    prevTitle={prevTitle}
+                    nextTitle={nextTitle}
+                    onPrev={() => swipeToSong(activeIndex - 1)}
+                    onNext={() => swipeToSong(activeIndex + 1)}
+                  >
+                    {sheetNeighbours.map(
+                      ({ item, sections, prefs: neighbourPrefs, side }) =>
+                        item &&
+                        neighbourPrefs && (
+                          <div
+                            key={item.entryId || item.url}
+                            data-neighbour-sheet
+                            inert
+                            aria-hidden="true"
+                            className={`absolute inset-x-0 top-0 p-3 ${side}`}
+                          >
+                            <SongSheet
+                              sections={sections}
+                              fontSizePx={neighbourPrefs.fontSizePx}
+                              columns={neighbourPrefs.columns}
+                            />
+                          </div>
+                        ),
+                    )}
+                    {/* Tall enough that the space under a short song can be swiped too. */}
+                    <div className="min-h-[60dvh] p-3">
+                      <SongSheet
+                        key={currentItem.entryId || currentItem.url}
+                        sections={displayedSections}
+                        fontSizePx={prefs.fontSizePx}
+                        columns={prefs.columns}
+                        isEditingChords={isEditingChords}
+                        selectedChord={
+                          positioningChord
+                            ? {
+                                sectionIndex: positioningChord.sectionIndex,
+                                lineIndex: positioningChord.lineIndex,
+                                chordIndex: positioningChord.chordIndex,
+                              }
+                            : null
+                        }
+                        onDeleteSection={(idx) =>
+                          guard(() => {
+                            setPositioningChord(null)
+                            requestDeleteSection(idx)
+                          })
+                        }
+                        onReorderSections={
+                          pendingSectionRemoval
+                            ? undefined
+                            : (from, to) =>
+                                guard(() => {
+                                  setPositioningChord(null)
+                                  void handleReorderSections(from, to)
+                                })
+                        }
+                        onRenameSection={(index, label) =>
+                          guard(() => void handleRenameSection(index, label))
+                        }
+                        onEditChord={(section, line, chord, value) =>
+                          guard(() => void handleEditChord(section, line, chord, value))
+                        }
+                        onDeleteChord={(section, line, chord) =>
+                          guard(() => void handleDeleteChord(section, line, chord))
+                        }
+                        onStartEditPosition={(target) =>
+                          guard(() => handleStartEditPosition(target))
+                        }
+                        onMergeLineWithPrevious={(section, line) =>
+                          guard(() => void handleMergeLineWithPrevious(section, line))
+                        }
+                      />
+                    </div>
+                  </SongSwipe>
                 </div>
               )}
             </div>
