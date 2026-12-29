@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useState, useRef, useEffect } from 'react'
 import { MoveHorizontal, Trash2 } from 'lucide-react'
 import {
@@ -124,7 +125,8 @@ export default function ChordKeyboard({
     }
   }
 
-  return (
+  // Outside the swiping track, whose transform would otherwise trap the fixed overlay.
+  return createPortal(
     <OverlayDialog
       isOpen
       onClose={onCancel}
@@ -365,6 +367,7 @@ export default function ChordKeyboard({
           </div>
         </div>
       </div>
-    </OverlayDialog>
+    </OverlayDialog>,
+    document.body,
   )
 }

@@ -263,6 +263,9 @@ export default function SongSwipe({
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!enabled || event.pointerType !== 'touch' || event.isPrimary === false) return
     if (gestureRef.current) return
+    // Dialogs portalled out of the sheet still bubble here, and text fields need their drags.
+    const target = event.target as Element
+    if (!event.currentTarget.contains(target) || target.closest('input, textarea')) return
     if (startsInHorizontalScroller(event.target, event.currentTarget)) return
     widthRef.current = rootRef.current?.clientWidth ?? 0
     // A touch during a slide finishes that song change; during a settle it grabs the track.

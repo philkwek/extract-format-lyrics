@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPortal } from 'react-dom'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import SongSwipe, { decideSwipe } from '../../src/components/SongSwipe'
 
@@ -305,5 +306,50 @@ describe('SongSwipe touch', () => {
 
     expect(onNext).not.toHaveBeenCalled()
     expect(onPrev).not.toHaveBeenCalled()
+  })
+})
+
+describe('SongSwipe over editing controls', () => {
+  it.each([
+    ['a text field', <input aria-label="Section title" />, 'Section title'],
+    ['a dialog outside the sheet', createPortal(<button>Chord key</button>, document.body), ''],
+  ])('ignores a swipe that starts on %s', async (_, child, label) => {
+    const onPrev = vi.fn()
+    const onNext = vi.fn()
+    render(
+      <SongSwipe
+        contentKey={0}
+        enabled
+        canPrev
+        canNext
+        prevTitle="Early Light"
+        nextTitle="Lantern Song"
+        onPrev={onPrev}
+        onNext={onNext}
+      >
+        {child}
+        <p>Sheet body</p>
+      </SongSwipe>,
+    )
+    const target = label ? screen.getByLabelText(label) : screen.getByText('Chord key')
+    const swipe = (element: HTMLElement, from: number, to: number) => {
+      const at = (x: number) => ({
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+        clientX: x,
+        clientY: 300,
+      })
+      fireEvent.pointerDown(element, at(from))
+      fireEvent.pointerMove(element, at((from + to) / 2))
+      fireEvent.pointerUp(element, at(to))
+    }
+
+    swipe(target, 900, 0)
+    // The sheet itself still swipes, the other way, so the two can't be confused.
+    swipe(screen.getByText('Sheet body'), 0, 900)
+    await waitFor(() => expect(onPrev).toHaveBeenCalled(), { timeout: 4000 })
+
+    expect(onNext).not.toHaveBeenCalled()
   })
 })

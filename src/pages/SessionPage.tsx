@@ -1857,7 +1857,7 @@ export default function SessionPage() {
     )
   }
 
-  const canSwipeSheet = !isEditingChords && !zoomed
+  const canSwipeSheet = !zoomed
   const sheetNeighbours = canSwipeSheet
     ? [
         {
@@ -2486,7 +2486,7 @@ export default function SessionPage() {
               {isFullScreen ? (
                 <SongSwipe
                   contentKey={currentItem.entryId || currentItem.url}
-                  enabled={!isEditingChords}
+                  enabled
                   canPrev={activeIndex > 0}
                   canNext={activeIndex < shownSongs.length - 1}
                   prevTitle={prevTitle}
@@ -2525,6 +2525,7 @@ export default function SessionPage() {
                               sections={sections}
                               fontSizePx={neighbourPrefs.fontSizePx}
                               columns={neighbourPrefs.columns}
+                              isEditingChords={isEditingChords}
                             />
                           </div>
                         ),

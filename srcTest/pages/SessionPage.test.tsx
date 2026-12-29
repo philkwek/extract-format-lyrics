@@ -1518,15 +1518,20 @@ describe('SessionPage sheet swipe', () => {
     })
   })
 
-  it('stays on the song while chords are being edited', async () => {
+  it('changes song with a swipe while chords are being edited', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     await openSet()
     fireEvent.click(screen.getByRole('button', { name: 'Edit chords' }))
+    // The neighbour carries the same editing banner, so it doesn't jump on arrival.
+    expect(document.querySelector('[data-neighbour-sheet]')?.textContent).toContain(
+      'Chord editing active',
+    )
 
     swipe(-900)
-    await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
-
-    expect(songTabs()[0].getAttribute('aria-selected')).toBe('true')
-    expect(document.querySelector('[data-neighbour-sheet]')).toBeNull()
+    await waitFor(() => expect(songTabs()[1].getAttribute('aria-selected')).toBe('true'), {
+      timeout: 4000,
+    })
+    expect(screen.getByRole('button', { name: 'Save edits' })).toBeTruthy()
   })
 })
 
